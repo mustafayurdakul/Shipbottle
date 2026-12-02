@@ -20,6 +20,12 @@
     <SelfContained>true</SelfContained>
   </PropertyGroup>
 
+  <!-- The test project lives in its own folder and builds separately. -->
+  <ItemGroup>
+    <Compile Remove="Tests\**" />
+    <None Remove="Tests\**" />
+  </ItemGroup>
+
   <ItemGroup>
     <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.7.0" />
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.28000.3231" />

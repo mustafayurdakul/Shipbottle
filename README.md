@@ -3,8 +3,33 @@
 Like a ship built inside a bottle: a portable Windows app that installs Ubuntu onto a chosen space on an external USB disk,
 completely separate from the internal disks.
 
-**Current state (stage 1):** user interface and USB disk list. Nothing is written to any disk.
-The Install button is not wired up yet; the install step comes next.
+**Current state (stage 2, not yet tested on real hardware):** the full install flow is written.
+Try it first on a disk with nothing important on it.
+
+## How Install works
+
+1. **Checks, before anything changes:** the `qemu` folder is complete, Windows Hypervisor Platform is on,
+   the disk is still the USB disk you chose, QEMU can read it, the ISO is Ubuntu 24.04 or newer,
+   and there is room for the two partitions.
+2. **Confirmation:** a dialog lists exactly what will change on the disk. Nothing happens until you confirm.
+3. **Disk preparation (Windows):** a previous Shipbottle install is removed; if needed, the NTFS partition
+   at the end of the disk is shrunk (its files are kept); an EFI partition and a Linux partition are created.
+   The autoinstall file is written to the EFI partition, which is labeled `CIDATA` for now.
+4. **Install (QEMU):** the disk is taken offline in Windows and attached to a hidden virtual machine as its
+   only disk, next to the ISO. Ubuntu's own installer runs unattended, formats only the two new partitions,
+   adds `modprobe.blacklist=nvme`, and powers off. The disk is then brought back online.
+
+The internal disks are never attached to the virtual machine, and its UEFI is virtual, so the PC's own
+boot entries are not touched. Nothing is written to the Windows disk.
+
+## Tests
+
+```
+dotnet run --project Tests/Shipbottle.Tests.csproj
+```
+
+Checks password hashing against openssl's output, partition planning scenarios and the autoinstall file.
+They run in CI before every release build.
 
 Versions: .NET 11, Windows App SDK 2.7.0, Windows SDK BuildTools 10.0.28000.3231, System.Management 11.0.0.
 

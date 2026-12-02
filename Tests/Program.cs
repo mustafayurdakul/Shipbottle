@@ -1,0 +1,114 @@
+using System.Text.Json;
+using Shipbottle.Services;
+
+int failures = 0;
+void Check(bool ok, string name)
+{
+    Console.WriteLine($"{(ok ? "PASS" : "FAIL")}  {name}");
+    if (!ok) failures++;
+}
+
+const ulong MiB = DiskLayout.MiB;
+const ulong GB = 1_000_000_000;
+const string MsrType = "{e3c9e316-0b5c-4db8-817d-f92df00215ae}";
+
+// ---------- Password hash: expected values come from `openssl passwd -6 -salt saltstring` ----------
+
+Check(Sha512Crypt.Hash("Hello world!", "saltstring") ==
+      "$6$saltstring$svn8UoSVapNtMuq1ukKS4tPQd8iKwSMHWjl/O817G3uBnIFNjnQJuesI68u4OTLiBFdcbYEdFCoEOfaS35inz1",
+      "sha512crypt matches the specification's test vector");
+Check(Sha512Crypt.Hash("Pässwörd with ümlauts, élan and a tail running well past sixty-four bytes 1234567890", "saltstring") ==
+      "$6$saltstring$qw62opi9Lahh2H94MjBlrYvBB.Mb3ZUxcVRFUx/Dd/Gvj2NgPQOgqwEwC5ToSjiCG3jTqjC6JHe8vArXyBD6Q1",
+      "sha512crypt handles long UTF-8 passwords");
+Check(Sha512Crypt.Hash("x", "saltstring") ==
+      "$6$saltstring$nk7Qohr7tOmwY2mX639VRP.Lyvj3uhcgpatqHuLC867qfSHKq1LDuKa/h7Es9Nv0aL08pbF.cnQlRqhaoKT/D.",
+      "sha512crypt handles one-character passwords");
+var randomHash = Sha512Crypt.Hash("pw");
+Check(randomHash.StartsWith("$6$") && randomHash.Split('$')[2].Length == 16 && randomHash != Sha512Crypt.Hash("pw"),
+      "sha512crypt uses a fresh 16-character salt");
+
+// ---------- Partition planning ----------
+
+const ulong Disk = 1000 * GB;
+ulong lastUsable = DiskLayout.AlignDown(Disk - MiB);
+var msr = new PartitionInfo(1, MiB, 16 * MiB, MsrType, "", "");
+var bigNtfs = new PartitionInfo(2, 17 * MiB, Disk - 18 * MiB, DiskLayout.BasicDataType, "NTFS", "Data");
+
+var (empty, _) = DiskLayout.Plan(PartitionStyle.Gpt, Disk, [], 300 * MiB, 350 * GB);
+Check(empty is { Shrink: null, Delete.Count: 0, InitializeGpt: false }
+      && empty.EspOffset % MiB == 0 && empty.RootOffset == empty.EspOffset + empty.EspSize
+      && empty.EspSize == 300 * MiB && empty.RootSize >= 350 * GB && empty.RootOffset + empty.RootSize <= lastUsable,
+      "plan: empty GPT disk gets both partitions inside the usable area");
+
+var (raw, _) = DiskLayout.Plan(PartitionStyle.Raw, Disk, [], 300 * MiB, 350 * GB);
+Check(raw is { InitializeGpt: true }, "plan: a blank disk is initialized as GPT first");
+
+var (mbr, mbrError) = DiskLayout.Plan(PartitionStyle.Mbr, Disk, [bigNtfs], 300 * MiB, 350 * GB);
+Check(mbr is null && mbrError!.Contains("MBR"), "plan: an MBR disk with partitions is refused");
+
+var (shrink, _) = DiskLayout.Plan(PartitionStyle.Gpt, Disk, [msr, bigNtfs], 300 * MiB, 350 * GB);
+Check(shrink is { Shrink.Number: 2, Delete.Count: 0 }
+      && shrink.Shrink.Offset + shrink.ShrinkToSize == shrink.EspOffset
+      && shrink.ShrinkToSize < bigNtfs.Size
+      && shrink.RootOffset + shrink.RootSize <= lastUsable,
+      "plan: a full NTFS partition at the end is shrunk to make room");
+
+var (exfat, exfatError) = DiskLayout.Plan(PartitionStyle.Gpt, Disk, [msr, bigNtfs with { FileSystem = "exFAT" }], 300 * MiB, 350 * GB);
+Check(exfat is null && exfatError!.Contains("exFAT"), "plan: a full exFAT partition is not touched");
+
+var data = new PartitionInfo(2, 17 * MiB, 600 * GB, DiskLayout.BasicDataType, "NTFS", "Data");
+ulong oldEspOffset = DiskLayout.AlignUp(data.End);
+var oldEsp = new PartitionInfo(3, oldEspOffset, 300 * MiB, DiskLayout.EspType, "FAT32", "SHIPBOTTLE");
+var oldRoot = new PartitionInfo(4, oldEsp.End, 350 * GB, DiskLayout.LinuxType, "", "");
+var (again, _) = DiskLayout.Plan(PartitionStyle.Gpt, Disk, [msr, data, oldEsp, oldRoot], 300 * MiB, 350 * GB);
+Check(again is { Shrink: null, Delete.Count: 2 } && again.Delete.Contains(oldEsp) && again.Delete.Contains(oldRoot)
+      && again.EspOffset == oldEspOffset,
+      "plan: a previous Shipbottle install is replaced, other partitions kept");
+
+var foreignEsp = oldEsp with { Label = "SYSTEM" };
+var (foreign, foreignError) = DiskLayout.Plan(PartitionStyle.Gpt, Disk, [msr, data, foreignEsp], 300 * MiB, 350 * GB);
+Check(foreign is null && foreignError!.Contains("EFI partition"), "plan: an EFI partition Shipbottle didn't create is refused");
+
+var (tooBig, tooBigError) = DiskLayout.Plan(PartitionStyle.Gpt, 100 * GB, [], 300 * MiB, 350 * GB);
+Check(tooBig is null && tooBigError is not null, "plan: a disk that is too small is refused");
+
+// ---------- Autoinstall file ----------
+
+var esp = new PartitionInfo(3, oldEspOffset, 300 * MiB, DiskLayout.EspType, "FAT32", "CIDATA");
+var root = new PartitionInfo(4, esp.End, 350 * GB, DiskLayout.LinuxType, "", "");
+string storage = Autoinstall.Storage([root, data, esp, msr], esp.Number, root.Number);
+using (var json = JsonDocument.Parse(storage))
+{
+    var items = json.RootElement.EnumerateArray().ToList();
+    var parts = items.Where(i => i.GetProperty("type").GetString() == "partition").ToList();
+    var formats = items.Where(i => i.GetProperty("type").GetString() == "format").ToList();
+    Check(parts.Count == 4 && parts.All(p => p.GetProperty("preserve").GetBoolean()),
+          "storage: every existing partition is preserved");
+    Check(parts.Select(p => p.GetProperty("number").GetUInt32()).SequenceEqual([1u, 2u, 3u, 4u]),
+          "storage: partitions are listed in order");
+    var espItem = parts.Single(p => p.GetProperty("number").GetUInt32() == 3);
+    Check(espItem.GetProperty("flag").GetString() == "boot" && espItem.GetProperty("grub_device").GetBoolean()
+          && espItem.GetProperty("offset").GetUInt64() == esp.Offset && espItem.GetProperty("size").GetUInt64() == esp.Size,
+          "storage: the EFI partition carries the boot flag and exact offset and size");
+    Check(formats.Count == 2 && formats.Select(f => f.GetProperty("volume").GetString()).Order().SequenceEqual(["part3", "part4"]),
+          "storage: only Shipbottle's two partitions are formatted");
+}
+
+string rendered = Autoinstall.Render(Autoinstall.Template("ubuntu"), "$6$abc$def", storage);
+Check(rendered.StartsWith("#cloud-config\n") && !rendered.Contains("${") && rendered.Contains("password: \"$6$abc$def\"")
+      && rendered.Contains("config: [{") && rendered.Contains(Autoinstall.SuccessMarker),
+      "render: tokens are filled and the file is cloud-config");
+Check(Autoinstall.HasStorage(rendered) && !Autoinstall.HasStorage("#cloud-config\nautoinstall:\n  version: 1\n"),
+      "render: a file without a storage section is detected");
+Check(Autoinstall.IsValidUser("ubuntu") && !Autoinstall.IsValidUser("Ubuntu") && !Autoinstall.IsValidUser("a b") && !Autoinstall.IsValidUser("x\"\n"),
+      "username: only Ubuntu-valid names are accepted");
+
+// ---------- ISO boot entry ----------
+
+var entry = BootEntry.Parse("set timeout=30\nmenuentry \"Try or Install Ubuntu\" {\n\tset gfxpayload=keep\n\tlinux\t/casper/vmlinuz  --- quiet splash\n\tinitrd\t/casper/initrd\n}\n");
+Check(entry is { Kernel: "/casper/vmlinuz", Initrd: "/casper/initrd" }
+      && entry.InstallArguments("autoinstall ds=nocloud") == "autoinstall ds=nocloud --- quiet splash",
+      "boot entry: kernel, initrd and arguments are read; ours go before ---");
+
+Console.WriteLine(failures == 0 ? "All checks passed." : $"{failures} check(s) failed.");
+return failures == 0 ? 0 : 1;

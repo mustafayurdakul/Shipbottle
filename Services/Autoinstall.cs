@@ -1,25 +1,36 @@
+using System.Text.Json;
 using System.Text.RegularExpressions;
 
 namespace Shipbottle.Services;
 
 public static partial class Autoinstall
 {
+    // Filled in when Install runs. Users may edit everything else in the Advanced settings.
+    public const string PasswordToken = "${PASSWORD_HASH}";
+    public const string StorageToken = "${STORAGE}";
+
+    // Written to the serial port by the commands below; the app reads them to know how the install ended.
+    public const string SuccessMarker = "SHIPBOTTLE-INSTALL-OK";
+    public const string FailureMarker = "SHIPBOTTLE-INSTALL-FAILED";
+
+    public const string MetaData = "instance-id: shipbottle\n";
+
     // Username format Ubuntu accepts. It goes into the autoinstall file, so nothing else is allowed.
     [GeneratedRegex("^[a-z_][a-z0-9_-]{0,31}$")]
     private static partial Regex UserPattern();
 
     public static bool IsValidUser(string user) => UserPattern().IsMatch(user);
 
-    // Preview only: the password hash and the disk layout are filled in when Install runs.
-    public static string Preview(string user, int efiMb, int linuxGb) => $$"""
+    public static string Template(string user) => $$"""
+        #cloud-config
         autoinstall:
           version: 1
           identity:
-            hostname: ubuntu-usb
+            hostname: shipbottle
             username: {{user}}
-            password: "<generated from the password on install>"
+            password: "{{PasswordToken}}"
           storage:
-            # filled in on install from the selected disk: EFI {{efiMb}} MB, Ubuntu {{linuxGb}} GB
+            config: {{StorageToken}}
           late-commands:
             - |
               cat > /target/etc/default/grub.d/99-no-nvme.cfg <<'EOF'
@@ -28,8 +39,47 @@ public static partial class Autoinstall
             - curtin in-target -- update-grub
             - grep -q modprobe.blacklist=nvme /target/boot/grub/grub.cfg
             - test -f /target/boot/efi/EFI/BOOT/BOOTX64.EFI
+            - echo {{SuccessMarker}} > /dev/ttyS0
+          error-commands:
+            - echo {{FailureMarker}} > /dev/ttyS0
           shutdown: poweroff
         """;
+
+    public static string Render(string template, string passwordHash, string storageJson) =>
+        Normalize(template).Replace(PasswordToken, passwordHash).Replace(StorageToken, storageJson);
+
+    // Without a storage section Ubuntu's installer would erase the whole disk, so it must stay.
+    public static bool HasStorage(string userData) => userData.Contains("storage:", StringComparison.Ordinal);
+
+    // Curtin storage config: every existing partition is kept as it is (preserve: true); only
+    // Shipbottle's two partitions are formatted. Inside the VM the USB disk is the only disk, /dev/vda.
+    // JSON is valid YAML, so this drops straight into the template.
+    public static string Storage(IReadOnlyList<PartitionInfo> partitions, uint espNumber, uint rootNumber)
+    {
+        var items = new List<Dictionary<string, object>>
+        {
+            new() { ["type"] = "disk", ["id"] = "disk0", ["path"] = "/dev/vda", ["ptable"] = "gpt", ["preserve"] = true, ["grub_device"] = false },
+        };
+        foreach (var p in partitions.OrderBy(p => p.Number))
+        {
+            var item = new Dictionary<string, object>
+            {
+                ["type"] = "partition", ["id"] = $"part{p.Number}", ["device"] = "disk0",
+                ["number"] = p.Number, ["offset"] = p.Offset, ["size"] = p.Size, ["preserve"] = true,
+            };
+            if (p.Number == espNumber)
+            {
+                item["flag"] = "boot";
+                item["grub_device"] = true;
+            }
+            items.Add(item);
+        }
+        items.Add(new() { ["type"] = "format", ["id"] = "fs-esp", ["volume"] = $"part{espNumber}", ["fstype"] = "fat32", ["label"] = "SHIPBOTTLE", ["preserve"] = false });
+        items.Add(new() { ["type"] = "format", ["id"] = "fs-root", ["volume"] = $"part{rootNumber}", ["fstype"] = "ext4", ["label"] = "shipbottle", ["preserve"] = false });
+        items.Add(new() { ["type"] = "mount", ["id"] = "mount-root", ["device"] = "fs-root", ["path"] = "/" });
+        items.Add(new() { ["type"] = "mount", ["id"] = "mount-esp", ["device"] = "fs-esp", ["path"] = "/boot/efi" });
+        return JsonSerializer.Serialize(items);
+    }
 
     // TextBox turns line endings into \r; normalize before comparing or using the text.
     public static string Normalize(string text) => text.Replace("\r\n", "\n").Replace('\r', '\n');

@@ -56,7 +56,7 @@
             <TextBlock Grid.Column="1" Text="Shipbottle" Style="{StaticResource CaptionTextBlockStyle}" VerticalAlignment="Center" />
         </Grid>
 
-        <ScrollViewer Grid.Row="1">
+        <ScrollViewer x:Name="FormScroll" Grid.Row="1">
             <StackPanel MaxWidth="640" Padding="20,4,20,20" Spacing="12">
 
                 <InfoBar x:Name="Status" IsOpen="False" IsClosable="True" />
@@ -179,11 +179,22 @@
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                <StackPanel x:Name="WarningPanel" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                     <FontIcon Glyph="&#xE7BA;" FontSize="14" Foreground="{ThemeResource SystemFillColorCautionBrush}" />
                     <TextBlock Text="Data in the selected space will be erased" Style="{StaticResource CaptionTextBlockStyle}" VerticalAlignment="Center" />
                 </StackPanel>
-                <Button Grid.Column="1" Content="Install" Style="{StaticResource AccentButtonStyle}" Click="Install_Click" />
+                <Grid x:Name="BusyPanel" Visibility="Collapsed" ColumnSpacing="10" VerticalAlignment="Center">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <ProgressRing x:Name="Spinner" IsActive="False" Width="16" Height="16" />
+                    <TextBlock x:Name="ElapsedText" Grid.Column="1" Style="{StaticResource CaptionTextBlockStyle}" VerticalAlignment="Center" />
+                    <TextBlock x:Name="ProgressText" Grid.Column="2" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                               TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                </Grid>
+                <Button x:Name="InstallButton" Grid.Column="1" Content="Install" Style="{StaticResource AccentButtonStyle}" Click="Install_Click" />
             </Grid>
         </Border>
     </Grid>

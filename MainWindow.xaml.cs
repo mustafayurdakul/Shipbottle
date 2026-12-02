@@ -15,6 +15,9 @@ public sealed partial class MainWindow : Window
     // Events fire early while XAML loads; nothing is computed until the window is ready.
     private bool _ready;
     private string _generatedYaml = "";
+    private CancellationTokenSource? _install;
+    private readonly DispatcherTimer _clock = new() { Interval = TimeSpan.FromSeconds(1) };
+    private DateTime _startedAt;
 
     public MainWindow()
     {
@@ -27,6 +30,13 @@ public sealed partial class MainWindow : Window
         SizeSlider.Value = DefaultLinuxGb;
         _ready = true;
         UpdateArea();
+
+        _clock.Tick += (_, _) => ElapsedText.Text = (DateTime.Now - _startedAt).ToString(@"h\:mm\:ss");
+        Closed += (_, _) =>
+        {
+            _install?.Cancel();
+            Installer.EmergencyStop();
+        };
 
         _ = LoadDisksAsync();
     }
@@ -134,7 +144,7 @@ public sealed partial class MainWindow : Window
     private void RegenerateYaml()
     {
         if (!_ready || YamlEditedByUser) return;
-        _generatedYaml = Autoinstall.Preview(UserName, EfiMb, LinuxGb);
+        _generatedYaml = Autoinstall.Template(UserName);
         YamlBox.Text = _generatedYaml;
     }
 
@@ -144,18 +154,145 @@ public sealed partial class MainWindow : Window
         RegenerateYaml();
     }
 
-    // ---------- Footer ----------
+    // ---------- Footer: install ----------
 
     private async void Install_Click(object sender, RoutedEventArgs e)
     {
+        if (_install is not null)
+        {
+            _install.Cancel();
+            InstallButton.IsEnabled = false;
+            ProgressText.Text = "Stopping…";
+            return;
+        }
+
+        if (ValidateForm() is { } problem)
+        {
+            ShowStatus(InfoBarSeverity.Warning, "Can't install yet", problem);
+            return;
+        }
+
+        var request = new InstallRequest(
+            IsoPath: IsoBox.Text,
+            Disk: SelectedDisk!,
+            UserDataTemplate: Autoinstall.Normalize(YamlBox.Text),
+            Password: PassBox.Password,
+            EspBytes: (ulong)EfiMb * DiskLayout.MiB,
+            RootBytes: (ulong)LinuxGb * 1_000_000_000UL);
+
+        Status.IsOpen = false;
+        SetBusy(true, "Checking the disk, QEMU and the ISO…");
+        PreparedInstall prepared;
+        try
+        {
+            prepared = await Task.Run(() => Installer.Prepare(request));
+        }
+        catch (Exception ex)
+        {
+            SetBusy(false);
+            ShowStatus(InfoBarSeverity.Error, "Can't install", ex.Message);
+            return;
+        }
+
+        if (!await ConfirmAsync(prepared))
+        {
+            prepared.Dispose();
+            SetBusy(false);
+            ShowStatus(InfoBarSeverity.Informational, "Install cancelled", "Nothing was changed.");
+            return;
+        }
+
+        _install = new CancellationTokenSource();
+        InstallButton.Content = "Cancel";
+        InstallButton.IsEnabled = true;
+        try
+        {
+            await Installer.ExecuteAsync(prepared, new Progress<string>(line => ProgressText.Text = line), _install.Token);
+            ShowStatus(InfoBarSeverity.Success, "Ubuntu is installed",
+                "Restart, open your PC's boot menu and choose the USB disk to start Ubuntu. Windows starts as before when you don't.");
+        }
+        catch (OperationCanceledException)
+        {
+            ShowStatus(InfoBarSeverity.Warning, "Install cancelled",
+                "The installer was stopped. Run Install again to replace the partitions it created.");
+        }
+        catch (Exception ex)
+        {
+            ShowStatus(InfoBarSeverity.Error, "Install failed",
+                $"{ex.Message}\nRun Install again to replace the partitions it created.");
+        }
+        finally
+        {
+            prepared.Dispose();
+            _install.Dispose();
+            _install = null;
+            SetBusy(false);
+        }
+    }
+
+    private string? ValidateForm()
+    {
+        if (!File.Exists(IsoBox.Text)) return "Select an Ubuntu Desktop ISO file.";
+        if (SelectedDisk is null) return "Select the USB disk to install on.";
+        if (!Autoinstall.IsValidUser(UserName)) return "Enter a valid username.";
+        if (PassBox.Password.Length == 0) return "Enter a password.";
+        if (!Autoinstall.HasStorage(Autoinstall.Normalize(YamlBox.Text)))
+            return "The autoinstall file must keep its storage section; without it Ubuntu's installer would erase the whole USB disk. Use Reset to default.";
+        return null;
+    }
+
+    // Shows exactly what will change before anything is written.
+    private async Task<bool> ConfirmAsync(PreparedInstall prepared)
+    {
+        var plan = prepared.Plan;
+        static string Gb(ulong bytes) => $"{bytes / 1e9:0.#} GB";
+
+        var steps = new List<string>();
+        if (plan.InitializeGpt) steps.Add("• Create a new GPT partition table (the disk has no partitions).");
+        if (plan.Delete.Count > 0) steps.Add("• Delete the previous Shipbottle install on this disk.");
+        if (plan.Shrink is { } s)
+        {
+            string name = s.Label.Length > 0 ? $"{s.FileSystem}, \"{s.Label}\"" : s.FileSystem;
+            steps.Add($"• Shrink partition {s.Number} ({name}) from {Gb(s.Size)} to {Gb(plan.ShrinkToSize)}. Its files are kept.");
+        }
+        steps.Add($"• Create a {plan.EspSize / DiskLayout.MiB} MB EFI partition and a {Gb(plan.RootSize)} Ubuntu partition.");
+
         var dialog = new ContentDialog
         {
             XamlRoot = Content.XamlRoot,
-            Title = "Install isn't available yet",
-            Content = "The step that writes to the disk will be added in the next version.",
-            CloseButtonText = "OK",
+            Title = $"Install Ubuntu on {prepared.Disk.FriendlyName}?",
+            Content = new TextBlock
+            {
+                TextWrapping = TextWrapping.Wrap,
+                Text = $"Shipbottle will make these changes to {prepared.Disk}:\n\n{string.Join("\n", steps)}\n\n" +
+                       "Nothing else on this disk or on any other disk is changed. Back up important files on this disk first.",
+            },
+            PrimaryButtonText = "Install",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Close,
         };
-        await dialog.ShowAsync();
+        return await dialog.ShowAsync() == ContentDialogResult.Primary;
+    }
+
+    private void SetBusy(bool busy, string text = "")
+    {
+        FormScroll.IsEnabled = !busy;
+        WarningPanel.Visibility = busy ? Visibility.Collapsed : Visibility.Visible;
+        BusyPanel.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
+        Spinner.IsActive = busy;
+        ProgressText.Text = text;
+        InstallButton.Content = "Install";
+        InstallButton.IsEnabled = !busy;
+        if (busy)
+        {
+            _startedAt = DateTime.Now;
+            ElapsedText.Text = "0:00:00";
+            _clock.Start();
+        }
+        else
+        {
+            _clock.Stop();
+        }
     }
 
     // ---------- Helpers ----------
