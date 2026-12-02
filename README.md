@@ -8,6 +8,12 @@ The Install button is not wired up yet; the install step comes next.
 
 Versions: .NET 11, Windows App SDK 2.7.0, Windows SDK BuildTools 10.0.28000.3231, System.Management 11.0.0.
 
+## Download
+
+Every push to `main` builds the app and publishes it on the
+[Releases](https://github.com/mustafayurdakul/Shipbottle/releases) page as `Shipbottle-vX.Y.Z-win-x64.zip`.
+Extract it anywhere and add the `qemu` folder next to `Shipbottle.exe` (see below).
+
 ## Development environment
 
 - Windows 11
@@ -30,15 +36,15 @@ and pick the **Shipbottle (Unpackaged)** launch profile.
 The app runs QEMU from a `qemu` folder next to it; QEMU is never installed into Windows.
 
 1. Download the latest QEMU installer from https://qemu.weilnetz.de/w64/ (qemu.org → Download → Windows links here).
-2. Open the installer with 7-Zip and extract its contents into `out\qemu\`.
-   If that doesn't work: install QEMU, copy the contents of `C:\Program Files\qemu` into `out\qemu\`, then uninstall QEMU.
+2. Open the installer with 7-Zip and extract its contents into a `qemu` folder next to `Shipbottle.exe`.
+   If that doesn't work: install QEMU, copy the contents of `C:\Program Files\qemu` into that folder, then uninstall QEMU.
 3. At minimum these must exist:
 
 ```
-out\qemu\qemu-system-x86_64.exe
-out\qemu\*.dll
-out\qemu\share\edk2-x86_64-code.fd
-out\qemu\share\edk2-i386-vars.fd
+qemu\qemu-system-x86_64.exe
+qemu\*.dll
+qemu\share\edk2-x86_64-code.fd
+qemu\share\edk2-i386-vars.fd
 ```
 
 ## Acceleration (once)

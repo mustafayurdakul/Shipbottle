@@ -1,0 +1,37 @@
+name: Release
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: windows-latest
+    env:
+      TAG: v0.1.${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '11.0.x'
+
+      - name: Build
+        run: dotnet publish Shipbottle.csproj -c Release -p:Platform=x64 -o out
+
+      - name: Package
+        run: Compress-Archive -Path out\* -DestinationPath "Shipbottle-$env:TAG-win-x64.zip"
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # Passed through env, not inlined into the script, so a commit message can't inject commands.
+          NOTES: ${{ github.event.head_commit.message }}
+        run: gh release create $env:TAG "Shipbottle-$env:TAG-win-x64.zip" --target $env:GITHUB_SHA --title $env:TAG --notes $env:NOTES
