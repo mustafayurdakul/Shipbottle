@@ -1,6 +1,6 @@
 using System.Management;
 
-namespace UsbUbuntuInstaller.Services;
+namespace Shipbottle.Services;
 
 public sealed record DiskInfo(
     uint Number,

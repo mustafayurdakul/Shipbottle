@@ -1,6 +1,6 @@
-# USB Ubuntu Installer
+# Shipbottle
 
-A portable Windows app that installs Ubuntu onto a chosen space on an external USB disk,
+Like a ship built inside a bottle: a portable Windows app that installs Ubuntu onto a chosen space on an external USB disk,
 completely separate from the internal disks.
 
 **Current state (stage 1):** user interface and USB disk list. Nothing is written to any disk.
@@ -17,13 +17,13 @@ Versions: .NET 11, Windows App SDK 2.7.0, Windows SDK BuildTools 10.0.28000.3231
 ## Build
 
 ```
-dotnet publish UsbUbuntuInstaller.csproj -c Release -p:Platform=x64 -o out
+dotnet publish Shipbottle.csproj -c Release -p:Platform=x64 -o out
 ```
 
 The `out` folder is the portable app itself: nothing to install, and it creates no files while running.
 
 When running from Visual Studio: the app requires administrator rights, so start Visual Studio as administrator
-and pick the **UsbUbuntuInstaller (Unpackaged)** launch profile.
+and pick the **Shipbottle (Unpackaged)** launch profile.
 
 ## QEMU folder
 

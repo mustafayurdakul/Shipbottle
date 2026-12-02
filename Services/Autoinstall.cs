@@ -1,6 +1,6 @@
 using System.Text.RegularExpressions;
 
-namespace UsbUbuntuInstaller.Services;
+namespace Shipbottle.Services;
 
 public static partial class Autoinstall
 {

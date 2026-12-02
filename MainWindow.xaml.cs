@@ -3,9 +3,9 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.Windows.Storage.Pickers;
-using UsbUbuntuInstaller.Services;
+using Shipbottle.Services;
 
-namespace UsbUbuntuInstaller;
+namespace Shipbottle;
 
 public sealed partial class MainWindow : Window
 {

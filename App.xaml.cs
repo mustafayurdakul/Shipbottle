@@ -1,6 +1,6 @@
 using Microsoft.UI.Xaml;
 
-namespace UsbUbuntuInstaller;
+namespace Shipbottle;
 
 public partial class App : Application
 {

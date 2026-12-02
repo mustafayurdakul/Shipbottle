@@ -1,4 +1,4 @@
-namespace UsbUbuntuInstaller.Services;
+namespace Shipbottle.Services;
 
 public static class Qemu
 {
