@@ -1,0 +1,170 @@
+using System.Runtime.InteropServices;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.Windows.Storage.Pickers;
+using UsbUbuntuInstaller.Services;
+
+namespace UsbUbuntuInstaller;
+
+public sealed partial class MainWindow : Window
+{
+    private const double DefaultLinuxGb = 350;
+    private const int DefaultEfiMb = 300;
+
+    // Events fire early while XAML loads; nothing is computed until the window is ready.
+    private bool _ready;
+    private string _generatedYaml = "";
+
+    public MainWindow()
+    {
+        InitializeComponent();
+
+        ExtendsContentIntoTitleBar = true;
+        SetTitleBar(AppTitleBar);
+        ResizeForDpi(760, 980);
+
+        SizeSlider.Value = DefaultLinuxGb;
+        _ready = true;
+        UpdateArea();
+
+        _ = LoadDisksAsync();
+    }
+
+    [DllImport("user32.dll")]
+    private static extern uint GetDpiForWindow(IntPtr hwnd);
+
+    private void ResizeForDpi(int width, int height)
+    {
+        var scale = GetDpiForWindow(WinRT.Interop.WindowNative.GetWindowHandle(this)) / 96.0;
+        AppWindow.Resize(new Windows.Graphics.SizeInt32((int)(width * scale), (int)(height * scale)));
+    }
+
+    // ---------- 1. ISO ----------
+
+    private async void BrowseIso_Click(object sender, RoutedEventArgs e)
+    {
+        // Microsoft.Windows.Storage.Pickers also works when the app runs as administrator.
+        var picker = new FileOpenPicker(AppWindow.Id);
+        picker.FileTypeFilter.Add(".iso");
+        var result = await picker.PickSingleFileAsync();
+        if (result is null) return;
+        IsoBox.Text = result.Path;
+    }
+
+    // ---------- 2. Disk ----------
+
+    // The ComboBox shows plain strings; the selected index maps to this list.
+    private IReadOnlyList<DiskInfo> _disks = [];
+
+    private DiskInfo? SelectedDisk =>
+        DiskCombo.SelectedIndex is var i && i >= 0 && i < _disks.Count ? _disks[i] : null;
+
+    private async Task LoadDisksAsync()
+    {
+        _disks = [];
+        DiskCombo.ItemsSource = null;
+        DiskCombo.PlaceholderText = "Searching for disks…";
+        try
+        {
+            var disks = await Task.Run(DiskService.GetEligible);
+            _disks = disks;
+            DiskCombo.ItemsSource = disks.Select(d => d.ToString()).ToList();
+            DiskCombo.PlaceholderText = disks.Count == 0
+                ? "No USB disk found. Connect one and refresh."
+                : "Select a USB disk";
+        }
+        catch (Exception ex)
+        {
+            DiskCombo.PlaceholderText = "Couldn't read disks";
+            ShowStatus(InfoBarSeverity.Error, "Couldn't read disks", ex.Message);
+        }
+        UpdateArea();
+    }
+
+    private async void RefreshDisks_Click(object sender, RoutedEventArgs e) => await LoadDisksAsync();
+
+    private void DiskCombo_SelectionChanged(object sender, SelectionChangedEventArgs e) => UpdateArea();
+
+    // ---------- 3. Space ----------
+
+    private int EfiMb => double.IsNaN(EfiBox.Value) ? DefaultEfiMb : (int)Math.Clamp(EfiBox.Value, 260, 2048);
+
+    private int LinuxGb => (int)Math.Round(SizeSlider.Value);
+
+    private void SizeSlider_ValueChanged(object sender, RangeBaseValueChangedEventArgs e) => UpdateArea();
+
+    private void EfiBox_ValueChanged(NumberBox sender, NumberBoxValueChangedEventArgs args) => UpdateArea();
+
+    private void UpdateArea()
+    {
+        if (!_ready) return;
+
+        // shortcut: remaining space is computed from the disk's total size; existing partitions
+        // will be read once the install step is added.
+        double totalGb = SelectedDisk is { } disk ? Math.Floor(disk.SizeGb) : 1000;
+        SizeSlider.Maximum = Math.Max(SizeSlider.Minimum, totalGb - 1);
+
+        double linux = LinuxGb;
+        double rest = Math.Max(0, totalGb - linux);
+        DataCol.Width = new GridLength(Math.Max(rest, 0.001), GridUnitType.Star);
+        LinuxCol.Width = new GridLength(Math.Max(linux, 0.001), GridUnitType.Star);
+
+        SizeText.Text = $"{linux:0} GB";
+        AreaSummary.Text = $"EFI {EfiMb} MB · Ubuntu {linux:0} GB · {rest:0} GB stays as data space.";
+        RegenerateYaml();
+    }
+
+    // ---------- 4. User ----------
+
+    private string UserName => UserBox.Text.Trim();
+
+    private void UserBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (!_ready) return;
+        UserError.Visibility = Autoinstall.IsValidUser(UserName) ? Visibility.Collapsed : Visibility.Visible;
+        RegenerateYaml();
+    }
+
+    // ---------- Advanced: autoinstall file ----------
+
+    // Once the user edits the file by hand, form changes no longer overwrite it.
+    private bool YamlEditedByUser => Autoinstall.Normalize(YamlBox.Text) != _generatedYaml;
+
+    private void RegenerateYaml()
+    {
+        if (!_ready || YamlEditedByUser) return;
+        _generatedYaml = Autoinstall.Preview(UserName, EfiMb, LinuxGb);
+        YamlBox.Text = _generatedYaml;
+    }
+
+    private void ResetYaml_Click(object sender, RoutedEventArgs e)
+    {
+        YamlBox.Text = _generatedYaml = "";
+        RegenerateYaml();
+    }
+
+    // ---------- Footer ----------
+
+    private async void Install_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new ContentDialog
+        {
+            XamlRoot = Content.XamlRoot,
+            Title = "Install isn't available yet",
+            Content = "The step that writes to the disk will be added in the next version.",
+            CloseButtonText = "OK",
+        };
+        await dialog.ShowAsync();
+    }
+
+    // ---------- Helpers ----------
+
+    private void ShowStatus(InfoBarSeverity severity, string title, string message)
+    {
+        Status.Severity = severity;
+        Status.Title = title;
+        Status.Message = message;
+        Status.IsOpen = true;
+    }
+}
