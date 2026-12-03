@@ -1,10 +1,13 @@
+<p align="center"><img src="Assets/Shipbottle.svg" width="128" alt="Shipbottle logo"></p>
+
 # Shipbottle
 
 Like a ship built inside a bottle: a portable Windows app that installs Ubuntu onto a chosen space on an external USB disk,
 completely separate from the internal disks.
 
-**Current state (stage 2, not yet tested on real hardware):** the full install flow is written.
-Try it first on a disk with nothing important on it.
+**Current state:** tested on real hardware with Ubuntu 26.04: installs (about 9 minutes without updates),
+reinstalls over a previous install while keeping other partitions, and boots from the USB disk with the internal NVMe disks hidden.
+Back up anything important on the USB disk before you install.
 
 ## How Install works
 
