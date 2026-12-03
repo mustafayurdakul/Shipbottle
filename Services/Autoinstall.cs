@@ -36,6 +36,9 @@ public static partial class Autoinstall
             config: {{StorageToken}}
           early-commands:
             - echo {{InstallingMarker}} > /dev/ttyS0
+            # Installer steps to the serial port too, so Shipbottle's log shows how long each one took.
+            - |
+              setsid sh -c 'tail -n0 -F /var/log/installer/subiquity-server-debug.log | grep --line-buffered -E "(start|finish): subiquity/Install" > /dev/ttyS0' < /dev/null > /dev/null 2>&1 &
           late-commands:
             - echo {{ConfiguringMarker}} > /dev/ttyS0
             - |

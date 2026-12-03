@@ -1,4 +1,7 @@
+using System.ComponentModel;
 using System.Management;
+using System.Runtime.InteropServices;
+using Microsoft.Win32.SafeHandles;
 
 namespace Shipbottle.Services;
 
@@ -204,6 +207,24 @@ public static class DiskService
         using var d = OpenDisk(disk);
         Invoke(d, offline ? "Offline" : "Online", new());
     }
+
+    // The VM ignores the guest's flushes (cache=unsafe), so the disk's own write cache is flushed once here.
+    public static void Flush(DiskInfo disk)
+    {
+        try
+        {
+            using var handle = File.OpenHandle(disk.DevicePath, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite);
+            if (!FlushFileBuffers(handle)) throw new Win32Exception();
+            Log.Info($"Flushed {disk.DevicePath}");
+        }
+        catch (Exception ex)
+        {
+            Log.Error($"Couldn't flush {disk.DevicePath}; Windows flushes it when the disk is ejected", ex);
+        }
+    }
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool FlushFileBuffers(SafeFileHandle handle);
 
     // ---------- Helpers ----------
 

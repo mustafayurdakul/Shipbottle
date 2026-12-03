@@ -85,17 +85,22 @@ public static class Qemu
     public static Process StartInstall(IsoImage iso, string isoPath, DiskInfo disk, string kernelArguments, bool network)
     {
         string sector = disk.LogicalSectorSize.ToString();
+        // Half the PC, within 4–8 GB and 2–8 CPUs: more memory caches the ISO, more CPUs unpack it faster.
+        long memoryMiB = Math.Clamp(GC.GetGCMemoryInfo().TotalAvailableMemoryBytes / 2 / (1024 * 1024), 4096, 8192);
+        int cpus = Math.Clamp(Environment.ProcessorCount / 2, 2, 8);
         var args = new[]
         {
             "-machine", "q35",
-            "-m", "4096",
-            "-smp", Math.Min(4, Environment.ProcessorCount).ToString(),
+            "-m", memoryMiB.ToString(),
+            "-smp", cpus.ToString(),
             "-accel", "whpx,kernel-irqchip=off",
             "-accel", "tcg",
             "-drive", $"if=pflash,format=raw,readonly=on,file={Escape(FirmwareCode)}",
             // EFI variables read-only too: the VM's UEFI keeps them in memory and writes no file.
             "-drive", $"if=pflash,format=raw,readonly=on,file={Escape(FirmwareVars)}",
-            "-drive", $"file={Escape(disk.DevicePath)},format=raw,if=none,id=target",
+            // cache=unsafe: the guest's many flushes (one per package file) don't each wait for the USB disk.
+            // The app flushes the disk once after the VM has shut down.
+            "-drive", $"file={Escape(disk.DevicePath)},format=raw,if=none,id=target,cache=unsafe",
             // Same sector size as the real disk, or the partition table would be read at the wrong place.
             "-device", $"virtio-blk-pci,drive=target,logical_block_size={sector},physical_block_size={sector}",
             "-drive", $"file={Escape(isoPath)},format=raw,media=cdrom,readonly=on",

@@ -72,6 +72,7 @@ public static partial class Installer
         }
         finally
         {
+            DiskService.Flush(disk);
             DiskService.SetOffline(disk, false);
         }
         Log.Info("Install finished; the disk is back online in Windows");
