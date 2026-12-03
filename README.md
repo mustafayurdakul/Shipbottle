@@ -24,7 +24,7 @@ boot entries are not touched. Nothing is written to the Windows disk.
 
 ## Logs
 
-Every run writes a log to the `logs` folder next to `Shipbottle.exe` (nothing is written elsewhere).
+Every run writes a log to `data\logs` (nothing is written elsewhere).
 When something goes wrong, the error message has a **Show log** button, and Advanced settings has
 **Open logs folder**. Attach the newest `shipbottle-*.log` to a bug report.
 
@@ -47,7 +47,8 @@ Versions: .NET 11, Windows App SDK 2.7.0, Windows SDK BuildTools 10.0.28000.3231
 
 Every push to `main` builds the app and publishes it on the
 [Releases](https://github.com/mustafayurdakul/Shipbottle/releases) page as `Shipbottle-vX.Y.Z-win-x64.zip`.
-The zip already contains QEMU in a `qemu` folder next to `Shipbottle.exe`: extract it anywhere and run.
+Extract it anywhere and run `Shipbottle.exe`. Next to it is a `data` folder with the app itself and QEMU;
+`Shipbottle.exe` only opens `data\Shipbottle.exe`.
 Turn on acceleration once before the first install (see below).
 
 ## Development environment
@@ -63,6 +64,7 @@ dotnet publish Shipbottle.csproj -c Release -p:Platform=x64 -o out
 ```
 
 The `out` folder is the portable app itself: nothing to install, and it creates no files while running.
+Releases put it in a `data` folder and add a small launcher next to it (`Launcher`, built with Native AOT).
 
 When running from Visual Studio: the app requires administrator rights, so start Visual Studio as administrator
 and pick the **Shipbottle (Unpackaged)** launch profile.

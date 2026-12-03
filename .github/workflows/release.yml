@@ -31,7 +31,13 @@ jobs:
 
       - name: Build
         # The version goes into the exe, so logs say which release wrote them.
-        run: dotnet publish Shipbottle.csproj -c Release -p:Platform=x64 -p:Version=$($env:TAG.Substring(1)) -o out
+        run: dotnet publish Shipbottle.csproj -c Release -p:Platform=x64 -p:Version=$($env:TAG.Substring(1)) -o out\data
+
+      - name: Build launcher
+        # The zip's top level is just this exe and the data folder.
+        run: |
+          dotnet publish Launcher/Launcher.csproj -c Release -p:Version=$($env:TAG.Substring(1)) -o launcher
+          Copy-Item launcher\Shipbottle.exe out\Shipbottle.exe
 
       - name: Add QEMU
         run: |
@@ -52,15 +58,15 @@ jobs:
             if ($actual -ne $expected) { throw "checksum $actual doesn't match $expected from $base" }
 
             # Extract without installing; keep only the x86-64 emulator, its firmware, and shared files.
-            7z x qemu-setup.exe -oout\qemu -y | Out-Null
+            7z x qemu-setup.exe -oout\data\qemu -y | Out-Null
             if ($LASTEXITCODE -ne 0) { throw "7z exited with code $LASTEXITCODE" }
-            Remove-Item -Recurse -Force 'out\qemu\$PLUGINSDIR' -ErrorAction SilentlyContinue
-            Get-ChildItem out\qemu -Filter 'qemu-system-*.exe' | Where-Object Name -notlike 'qemu-system-x86_64*' | Remove-Item
-            Get-ChildItem out\qemu\share -Filter 'edk2-*' | Where-Object Name -notmatch '^edk2-x86_64-|^edk2-licenses' | Remove-Item
+            Remove-Item -Recurse -Force 'out\data\qemu\$PLUGINSDIR' -ErrorAction SilentlyContinue
+            Get-ChildItem out\data\qemu -Filter 'qemu-system-*.exe' | Where-Object Name -notlike 'qemu-system-x86_64*' | Remove-Item
+            Get-ChildItem out\data\qemu\share -Filter 'edk2-*' | Where-Object Name -notmatch '^edk2-x86_64-|^edk2-licenses' | Remove-Item
             foreach ($f in 'qemu-system-x86_64.exe', 'qemu-img.exe', 'share\edk2-x86_64-code.fd') {
-              if (-not (Test-Path "out\qemu\$f")) { throw "missing after extraction: $f" }
+              if (-not (Test-Path "out\data\qemu\$f")) { throw "missing after extraction: $f" }
             }
-            Set-Content out\qemu\SOURCE.txt @"
+            Set-Content out\data\qemu\SOURCE.txt @"
           QEMU $env:QEMU_VERSION for Windows, built by Stefan Weil: https://qemu.weilnetz.de/w64/
           License: GNU General Public License v2 (https://www.qemu.org/license/)
           Source code: https://download.qemu.org/qemu-$env:QEMU_VERSION.tar.xz
@@ -68,9 +74,9 @@ jobs:
           }
           catch {
             # Annotations are readable without signing in, unlike the job log.
-            $tree = if (Test-Path out\qemu) {
-              (Get-ChildItem out\qemu -Recurse -Depth 1 | Select-Object -First 60 | ForEach-Object { $_.FullName.Replace("$PWD\out\qemu\", '') }) -join ' | '
-            } else { 'out\qemu was not created' }
+            $tree = if (Test-Path out\data\qemu) {
+              (Get-ChildItem out\data\qemu -Recurse -Depth 1 | Select-Object -First 60 | ForEach-Object { $_.FullName.Replace("$PWD\out\data\qemu\", '') }) -join ' | '
+            } else { 'out\data\qemu was not created' }
             Write-Host "::error title=Add QEMU failed::$($_.Exception.Message) -- extracted: $tree"
             exit 1
           }

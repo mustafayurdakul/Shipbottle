@@ -23,8 +23,8 @@
 
   <!-- The test project lives in its own folder and builds separately. -->
   <ItemGroup>
-    <Compile Remove="Tests\**" />
-    <None Remove="Tests\**" />
+    <Compile Remove="Tests\**;Launcher\**" />
+    <None Remove="Tests\**;Launcher\**" />
   </ItemGroup>
 
   <!-- Icons and the EFI variable store, loaded from next to the exe at run time. -->
