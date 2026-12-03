@@ -76,6 +76,18 @@ Check(real is { Shrink: null, InitializeGpt: false, Delete.Count: 2 } && real.De
       && real.EspOffset == 16 * MiB && real.RootOffset + real.RootSize <= realData.Offset,
       "plan: reinstall on a real disk removes only the old EFI and Ubuntu partitions");
 
+// Same disk later: NTFS that Windows can't shrink (volume errors), so shrinkMin is its whole size.
+var errMsr = new PartitionInfo(1, 17408, 16759808, MsrType, "", "");
+var errEsp = new PartitionInfo(4, 16777216, 536870912, DiskLayout.EspType, "FAT32", "SHIPBOTTLE");
+var errRoot = new PartitionInfo(2, 553648128, 280000200704, DiskLayout.LinuxType, "", "");
+var errNtfs = new PartitionInfo(3, 284822601728, 215284187136, DiskLayout.BasicDataType, "NTFS", "");
+IReadOnlyList<PartitionInfo> errDisk = [errMsr, errEsp, errRoot, errNtfs];
+var (errPlan, _) = DiskLayout.Plan(PartitionStyle.Gpt, RealDisk, errDisk, 300 * MiB, 280 * GB, errNtfs.Size);
+ulong errMax = DiskLayout.MaxRootBytes(PartitionStyle.Gpt, RealDisk, errDisk, 300 * MiB, errNtfs.Size);
+Check(errPlan is { Shrink: null, Delete.Count: 2 } && errPlan.RootOffset + errPlan.RootSize <= errNtfs.Offset
+      && errMax == errNtfs.Offset - 16 * MiB - 300 * MiB,
+      "plan: an NTFS partition that can't shrink is left alone; the old install's space is reused");
+
 var foreignEsp = oldEsp with { Label = "SYSTEM" };
 var (foreign, foreignError) = DiskLayout.Plan(PartitionStyle.Gpt, Disk, [msr, data, foreignEsp], 300 * MiB, 350 * GB);
 Check(foreign is null && foreignError!.Contains("EFI partition"), "plan: an EFI partition Shipbottle didn't create is refused");

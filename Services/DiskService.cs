@@ -105,9 +105,18 @@ public static class DiskService
         if (DiskLayout.ShrinkCandidate(disk.PartitionStyle, disk.Size, partitions) is { } candidate)
         {
             using var p = OpenPartition(disk, candidate);
-            using var sizes = Invoke(p, "GetSupportedSize", new());
-            shrinkMin = Convert.ToUInt64(sizes["SizeMin"]);
-            Log.Info($"  Partition {candidate.Number} can shrink to {shrinkMin} bytes ({DiskLayout.Gb(shrinkMin)})");
+            try
+            {
+                using var sizes = Invoke(p, "GetSupportedSize", new());
+                shrinkMin = Convert.ToUInt64(sizes["SizeMin"]);
+                Log.Info($"  Partition {candidate.Number} can shrink to {shrinkMin} bytes ({DiskLayout.Gb(shrinkMin)})");
+            }
+            catch (InstallException)
+            {
+                // E.g. 42008: the volume has errors. Free space and a previous install can still be used.
+                shrinkMin = candidate.Size;
+                Log.Warn($"  Partition {candidate.Number} can't be shrunk now; only free space will be used");
+            }
         }
         return (partitions, shrinkMin);
     }
