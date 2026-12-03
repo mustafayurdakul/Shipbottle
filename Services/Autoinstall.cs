@@ -17,8 +17,6 @@ public static partial class Autoinstall
     // Stage markers for the progress display: the install has started; the final settings are running.
     public const string InstallingMarker = "SHIPBOTTLE-STAGE-INSTALL";
     public const string ConfiguringMarker = "SHIPBOTTLE-STAGE-CONFIGURE";
-    // On the installer's kernel command line when "Install drivers on first boot" is on.
-    public const string DriversFlag = "shipbottle.drivers=1";
 
     public const string MetaData = "instance-id: shipbottle\n";
 
@@ -53,25 +51,6 @@ public static partial class Autoinstall
             - curtin in-target -- update-grub
             - grep -q modprobe.blacklist=nvme /target/boot/grub/grub.cfg
             - test -f /target/boot/efi/EFI/BOOT/BOOTX64.EFI
-            # Drivers are picked on the real PC: this VM has no graphics card to detect.
-            # Runs at boot until it succeeds once (it needs internet); new drivers work after a restart.
-            - |
-              grep -qw {{DriversFlag}} /proc/cmdline || exit 0
-              cat > /target/etc/systemd/system/shipbottle-drivers.service <<'EOF'
-              [Unit]
-              Description=Install the recommended drivers for this PC (Shipbottle)
-              Wants=network-online.target
-              After=network-online.target
-              ConditionPathExists=!/var/lib/shipbottle/drivers-installed
-              [Service]
-              Type=oneshot
-              ExecStart=/bin/sh -c 'apt-get update --error-on=any && ubuntu-drivers install && mkdir -p /var/lib/shipbottle && touch /var/lib/shipbottle/drivers-installed'
-              Restart=on-failure
-              RestartSec=5min
-              [Install]
-              WantedBy=multi-user.target
-              EOF
-              systemctl --root=/target enable shipbottle-drivers.service
             - echo {{SuccessMarker}} > /dev/ttyS0
           error-commands:
             - echo {{FailureMarker}} > /dev/ttyS0

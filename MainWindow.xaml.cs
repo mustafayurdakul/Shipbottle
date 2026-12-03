@@ -364,8 +364,7 @@ public sealed partial class MainWindow : Window
             Password: PassBox.Password,
             EspBytes: EspBytes,
             RootBytes: RootBytes,
-            DownloadUpdates: UpdatesToggle.IsOn,
-            InstallDrivers: DriversToggle.IsOn);
+            DownloadUpdates: UpdatesToggle.IsOn);
 
         Status.IsOpen = false;
         StartProgress();

@@ -163,8 +163,7 @@ using (var json = JsonDocument.Parse(storage))
 string rendered = Autoinstall.Render(Autoinstall.Template(), "ubuntu", "$6$abc$def", storage);
 Check(rendered.StartsWith("#cloud-config\n") && !rendered.Contains("${") && rendered.Contains("password: \"$6$abc$def\"")
       && rendered.Contains("username: ubuntu\n") && rendered.Contains("config: [{") && rendered.Contains(Autoinstall.SuccessMarker)
-      && rendered.Contains(Autoinstall.InstallingMarker) && rendered.Contains(Autoinstall.ConfiguringMarker)
-      && rendered.Contains($"grep -qw {Autoinstall.DriversFlag} /proc/cmdline"),
+      && rendered.Contains(Autoinstall.InstallingMarker) && rendered.Contains(Autoinstall.ConfiguringMarker),
       "render: tokens are filled and the file is cloud-config");
 Check(Autoinstall.HasStorage(rendered) && !Autoinstall.HasStorage("#cloud-config\nautoinstall:\n  version: 1\n"),
       "render: a file without a storage section is detected");
