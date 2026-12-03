@@ -35,13 +35,20 @@ jobs:
       - name: Add QEMU
         run: |
           try {
-            $base = 'https://qemu.weilnetz.de/w64'
-            Invoke-WebRequest "$base/$env:QEMU_SETUP" -OutFile qemu-setup.exe
-            Invoke-WebRequest "$base/$($env:QEMU_SETUP -replace '\.exe$', '.sha512')" -OutFile qemu-setup.sha512
+            # Older builds move into a year folder on the server, so try both places.
+            $tried = @()
+            foreach ($base in 'https://qemu.weilnetz.de/w64', 'https://qemu.weilnetz.de/w64/2026') {
+              try {
+                Invoke-WebRequest "$base/$env:QEMU_SETUP" -OutFile qemu-setup.exe
+                Invoke-WebRequest "$base/$($env:QEMU_SETUP -replace '\.exe$', '.sha512')" -OutFile qemu-setup.sha512
+                $tried = $null; break
+              } catch { $tried += "$base -> $($_.Exception.Message)" }
+            }
+            if ($tried) { throw "download failed: $($tried -join '; ')" }
             $expected = ((Get-Content qemu-setup.sha512 -Raw).Trim() -split '\s+')[0]
             $actual = (Get-FileHash qemu-setup.exe -Algorithm SHA512).Hash
             Write-Host "QEMU installer SHA-512: $actual"
-            if ($actual -ne $expected) { throw "checksum $actual doesn't match $expected" }
+            if ($actual -ne $expected) { throw "checksum $actual doesn't match $expected from $base" }
 
             # Extract without installing; keep only the x86-64 emulator, its firmware, and shared files.
             7z x qemu-setup.exe -oout\qemu -y | Out-Null
