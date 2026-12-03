@@ -19,6 +19,8 @@ jobs:
       # QEMU for Windows built by Stefan Weil; 20260811 is QEMU 11.1.0.
       QEMU_SETUP: qemu-w64-setup-20260811.exe
       QEMU_VERSION: 11.1.0
+      # SHA-512 of QEMU_SETUP, as published next to it on qemu.weilnetz.de (checked by the 0.1.11 and 0.1.15 builds).
+      QEMU_SHA512: 5BCF9EED634E8575A37B74F445AF41A2FE4106DA512D0C30C368301D4C105037FDFAB40A5287367A28A957624CDDEBBC8C07E16C88AB6634F554CDF3D16BF543
     steps:
       - uses: actions/checkout@v7
 
@@ -51,31 +53,29 @@ jobs:
           try {
             New-Item -ItemType Directory -Force qemu-cache | Out-Null
             $setup = "qemu-cache\$env:QEMU_SETUP"
-            $sums = $setup -replace '\.exe$', '.sha512'
             if (Test-Path $setup) { Write-Host "QEMU installer from cache" } else {
-              # Older builds move into a year folder on the server, so try both places.
-              # Git's curl (OpenSSL) is the fallback when Windows' TLS stack can't connect.
-              $curl = "$env:ProgramFiles\Git\mingw64\bin\curl.exe"
+              # Older builds move into a year folder on the server, so try both places. If Windows can't
+              # verify the server's TLS certificate, download without that check: the pinned hash below
+              # is what proves the file is the right one.
               $tried = @()
               foreach ($base in 'https://qemu.weilnetz.de/w64', 'https://qemu.weilnetz.de/w64/2026') {
-                $name = $env:QEMU_SETUP; $sumName = $name -replace '\.exe$', '.sha512'
-                try {
-                  Invoke-WebRequest "$base/$name" -OutFile $setup
-                  Invoke-WebRequest "$base/$sumName" -OutFile $sums
-                  $tried = $null; break
-                } catch { $tried += "$base (Windows) -> $($_.Exception.GetBaseException().Message)" }
-                & $curl -fsSL --retry 3 -o $setup "$base/$name"
-                if ($LASTEXITCODE -eq 0) { & $curl -fsSL --retry 3 -o $sums "$base/$sumName" }
-                if ($LASTEXITCODE -eq 0) { $tried = $null; break }
-                $tried += "$base (curl) -> exit code $LASTEXITCODE"
+                foreach ($skip in $false, $true) {
+                  try {
+                    Invoke-WebRequest "$base/$env:QEMU_SETUP" -OutFile $setup -SkipCertificateCheck:$skip
+                    $tried = $null; break
+                  } catch {
+                    $why = $_.Exception.GetBaseException().Message
+                    $tried += "$base (skip TLS check: $skip) -> $why"
+                    Write-Host "::warning title=QEMU download::$base (skip TLS check: $skip) -> $why"
+                  }
+                }
+                if (-not $tried) { break }
               }
-              if ($tried) { Remove-Item $setup, $sums -ErrorAction SilentlyContinue; throw "download failed: $($tried -join '; ')" }
+              if ($tried) { Remove-Item $setup -ErrorAction SilentlyContinue; throw "download failed: $($tried -join '; ')" }
             }
-            Copy-Item $setup qemu-setup.exe; Copy-Item $sums qemu-setup.sha512
-            $expected = ((Get-Content qemu-setup.sha512 -Raw).Trim() -split '\s+')[0]
-            $actual = (Get-FileHash qemu-setup.exe -Algorithm SHA512).Hash
-            Write-Host "QEMU installer SHA-512: $actual"
-            if ($actual -ne $expected) { Remove-Item $setup, $sums; throw "checksum $actual doesn't match $expected" }
+            $actual = (Get-FileHash $setup -Algorithm SHA512).Hash
+            if ($actual -ne $env:QEMU_SHA512) { Remove-Item $setup; throw "QEMU installer SHA-512 $actual isn't the pinned $env:QEMU_SHA512" }
+            Copy-Item $setup qemu-setup.exe
 
             # Extract without installing; keep only the x86-64 emulator, its firmware, and shared files.
             7z x qemu-setup.exe -oout\data\qemu -y | Out-Null
