@@ -204,6 +204,11 @@
                     <!-- Advanced -->
                     <Expander Header="Advanced settings" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
                         <StackPanel Spacing="12">
+                            <StackPanel Spacing="2">
+                                <ToggleSwitch x:Name="UpdatesToggle" Header="Download updates during install" IsOn="False" />
+                                <TextBlock Style="{StaticResource Hint}"
+                                           Text="Off: faster, and the install works without internet. Install the updates later from Ubuntu's Software Updater." />
+                            </StackPanel>
                             <NumberBox x:Name="EfiBox" Header="EFI partition (MB)" Value="300" Minimum="260" Maximum="2048"
                                        SmallChange="10" LargeChange="100" SpinButtonPlacementMode="Inline"
                                        HorizontalAlignment="Left" Width="200" ValueChanged="EfiBox_ValueChanged" />

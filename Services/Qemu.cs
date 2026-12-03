@@ -82,7 +82,7 @@ public static class Qemu
 
     // Boots the Ubuntu installer straight from the ISO's kernel with the USB disk as the VM's only
     // disk. The internal disks are never attached, so the installer cannot see them.
-    public static Process StartInstall(IsoImage iso, string isoPath, DiskInfo disk, string kernelArguments)
+    public static Process StartInstall(IsoImage iso, string isoPath, DiskInfo disk, string kernelArguments, bool network)
     {
         string sector = disk.LogicalSectorSize.ToString();
         var args = new[]
@@ -102,7 +102,8 @@ public static class Qemu
             "-kernel", iso.KernelPath,
             "-initrd", iso.InitrdPath,
             "-append", kernelArguments,
-            "-nic", "user,model=virtio-net-pci",
+            // Without a network card the installer works offline and skips downloading updates.
+            "-nic", network ? "user,model=virtio-net-pci" : "none",
             "-display", "none",
             "-monitor", "none",
             "-serial", "stdio",

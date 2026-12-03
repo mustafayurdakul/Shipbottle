@@ -3,7 +3,8 @@ using System.Text.RegularExpressions;
 
 namespace Shipbottle.Services;
 
-public sealed record InstallRequest(string IsoPath, DiskInfo Disk, string UserDataTemplate, string Password, ulong EspBytes, ulong RootBytes);
+public sealed record InstallRequest(
+    string IsoPath, DiskInfo Disk, string UserDataTemplate, string Password, ulong EspBytes, ulong RootBytes, bool DownloadUpdates);
 
 public sealed class PreparedInstall(InstallRequest request, DiskInfo disk, IsoImage iso, LayoutPlan plan) : IDisposable
 {
@@ -32,7 +33,7 @@ public static partial class Installer
     // Every check that can fail runs here, before anything on the disk is changed.
     public static PreparedInstall Prepare(InstallRequest request)
     {
-        Log.Info($"Install requested: ISO {request.IsoPath}, disk {request.Disk.Number} ({request.Disk.FriendlyName}), EFI {request.EspBytes} bytes, Ubuntu {request.RootBytes} bytes");
+        Log.Info($"Install requested: ISO {request.IsoPath}, disk {request.Disk.Number} ({request.Disk.FriendlyName}), EFI {request.EspBytes} bytes, Ubuntu {request.RootBytes} bytes, download updates: {request.DownloadUpdates}");
         Log.Block("Autoinstall template", request.UserDataTemplate);
 
         if (Qemu.FindProblem() is { } missing)
@@ -152,7 +153,7 @@ public static partial class Installer
     private static async Task RunInstallerAsync(PreparedInstall prepared, DiskInfo disk, IProgress<InstallStage> stage, CancellationToken cancel)
     {
         string arguments = prepared.Iso.Boot.InstallArguments(KernelArguments);
-        using var qemu = Qemu.StartInstall(prepared.Iso, prepared.Request.IsoPath, disk, arguments);
+        using var qemu = Qemu.StartInstall(prepared.Iso, prepared.Request.IsoPath, disk, arguments, prepared.Request.DownloadUpdates);
         lock (RunningLock) _running = (qemu, disk);
 
         bool succeeded = false, failed = false;

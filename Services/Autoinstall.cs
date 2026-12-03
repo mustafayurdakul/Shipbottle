@@ -78,6 +78,9 @@ public static partial class Autoinstall
                 item["flag"] = "boot";
                 item["grub_device"] = true;
             }
+            // Without this the installer rewrites every flag-less partition as "Linux filesystem":
+            // seen on 26.04 with the MSR, and an NTFS data partition would vanish from Windows.
+            else if (p.GptType.Length > 0) item["partition_type"] = p.GptType.Trim('{', '}');
             items.Add(item);
         }
         items.Add(new() { ["type"] = "format", ["id"] = "fs-esp", ["volume"] = $"part{espNumber}", ["fstype"] = "fat32", ["label"] = "SHIPBOTTLE", ["preserve"] = false });

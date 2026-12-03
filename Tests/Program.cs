@@ -65,6 +65,17 @@ Check(again is { Shrink: null, Delete.Count: 2 } && again.Delete.Contains(oldEsp
       && again.EspOffset == oldEspOffset,
       "plan: a previous Shipbottle install is replaced, other partitions kept");
 
+// A real disk after a 0.1.9 install (the installer had retyped the MSR as Linux), plus NTFS added later.
+const ulong RealDisk = 500107862016;
+var realMsr = new PartitionInfo(1, 17408, 16759808, DiskLayout.LinuxType, "", "");
+var realEsp = new PartitionInfo(3, 16777216, 314572800, DiskLayout.EspType, "FAT32", "SHIPBOTTLE");
+var realRoot = new PartitionInfo(2, 331350016, 300000739328, DiskLayout.LinuxType, "", "");
+var realData = new PartitionInfo(4, DiskLayout.AlignUp(realRoot.End), 150 * GB, DiskLayout.BasicDataType, "NTFS", "Data");
+var (real, _) = DiskLayout.Plan(PartitionStyle.Gpt, RealDisk, [realMsr, realEsp, realRoot, realData], 300 * MiB, 300 * GB);
+Check(real is { Shrink: null, InitializeGpt: false, Delete.Count: 2 } && real.Delete.Contains(realEsp) && real.Delete.Contains(realRoot)
+      && real.EspOffset == 16 * MiB && real.RootOffset + real.RootSize <= realData.Offset,
+      "plan: reinstall on a real disk removes only the old EFI and Ubuntu partitions");
+
 var foreignEsp = oldEsp with { Label = "SYSTEM" };
 var (foreign, foreignError) = DiskLayout.Plan(PartitionStyle.Gpt, Disk, [msr, data, foreignEsp], 300 * MiB, 350 * GB);
 Check(foreign is null && foreignError!.Contains("EFI partition"), "plan: an EFI partition Shipbottle didn't create is refused");
@@ -129,6 +140,10 @@ using (var json = JsonDocument.Parse(storage))
     Check(espItem.GetProperty("flag").GetString() == "boot" && espItem.GetProperty("grub_device").GetBoolean()
           && espItem.GetProperty("offset").GetUInt64() == esp.Offset && espItem.GetProperty("size").GetUInt64() == esp.Size,
           "storage: the EFI partition carries the boot flag and exact offset and size");
+    Check(!espItem.TryGetProperty("partition_type", out _)
+          && parts.Single(p => p.GetProperty("number").GetUInt32() == 2).GetProperty("partition_type").GetString() == "ebd0a0a2-b9e5-4433-87c0-68b6b72699c7"
+          && parts.Single(p => p.GetProperty("number").GetUInt32() == 1).GetProperty("partition_type").GetString() == "e3c9e316-0b5c-4db8-817d-f92df00215ae",
+          "storage: other partitions keep their GPT type; the EFI partition gets its type from the boot flag");
     Check(formats.Count == 2 && formats.Select(f => f.GetProperty("volume").GetString()).Order().SequenceEqual(["part3", "part4"]),
           "storage: only Shipbottle's two partitions are formatted");
 }

@@ -123,7 +123,16 @@ public static class DiskService
     public static void DeletePartition(DiskInfo disk, PartitionInfo expected)
     {
         using var p = OpenPartition(disk, expected);
-        Invoke(p, "DeleteObject", new());
+        try
+        {
+            Invoke(p, "DeleteObject", new());
+        }
+        catch (InstallException) when (DiskLayout.SameType(expected.GptType, DiskLayout.EspType))
+        {
+            // Windows may protect EFI partitions from deletion; as a plain data partition it can go.
+            Invoke(p, "SetAttributes", new() { ["GptType"] = DiskLayout.BasicDataType });
+            Invoke(p, "DeleteObject", new());
+        }
     }
 
     public static void Shrink(DiskInfo disk, PartitionInfo expected, ulong newSize)

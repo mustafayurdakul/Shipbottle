@@ -126,6 +126,7 @@ public sealed partial class MainWindow : Window
     // selection so the bar can follow the slider. Null while unknown.
     private (IReadOnlyList<PartitionInfo> Partitions, ulong ShrinkMin)? _layout;
     private int _layoutRequest;
+    private string? _loggedPlanError;
 
     private void DiskCombo_SelectionChanged(object sender, SelectionChangedEventArgs e) => _ = ReloadLayoutAsync();
 
@@ -198,6 +199,7 @@ public sealed partial class MainWindow : Window
             SizeText.Text = $"{LinuxGb} GB";
 
             var (plan, error) = DiskLayout.Plan(disk.PartitionStyle, disk.Size, layout.Partitions, EspBytes, RootBytes, layout.ShrinkMin);
+            if (error != _loggedPlanError && (_loggedPlanError = error) is not null) Log.Warn($"Plan not possible: {error}");
             var segments = DiskLayout.Segments(disk.Size, layout.Partitions, plan);
             DrawBar(segments);
             DrawLegend(segments, disk.Size);
@@ -361,7 +363,8 @@ public sealed partial class MainWindow : Window
             UserDataTemplate: Autoinstall.Normalize(YamlBox.Text),
             Password: PassBox.Password,
             EspBytes: EspBytes,
-            RootBytes: RootBytes);
+            RootBytes: RootBytes,
+            DownloadUpdates: UpdatesToggle.IsOn);
 
         Status.IsOpen = false;
         StartProgress();
