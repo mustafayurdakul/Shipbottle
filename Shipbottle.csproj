@@ -6,6 +6,7 @@
     <TargetPlatformMinVersion>10.0.19041.0</TargetPlatformMinVersion>
     <RootNamespace>Shipbottle</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\Shipbottle.ico</ApplicationIcon>
     <Platforms>x64</Platforms>
     <PlatformTarget>x64</PlatformTarget>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
@@ -24,6 +25,12 @@
   <ItemGroup>
     <Compile Remove="Tests\**" />
     <None Remove="Tests\**" />
+  </ItemGroup>
+
+  <!-- Window and title bar icon, loaded from next to the exe at run time. -->
+  <ItemGroup>
+    <Content Include="Assets\Shipbottle.ico" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Assets\Shipbottle.png" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

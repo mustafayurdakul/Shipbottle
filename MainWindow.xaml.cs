@@ -1,9 +1,12 @@
 using System.Runtime.InteropServices;
+using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Media.Imaging;
 using Microsoft.Windows.Storage.Pickers;
 using Shipbottle.Services;
+using Windows.Graphics;
 
 namespace Shipbottle;
 
@@ -23,9 +26,7 @@ public sealed partial class MainWindow : Window
     {
         InitializeComponent();
 
-        ExtendsContentIntoTitleBar = true;
-        SetTitleBar(AppTitleBar);
-        ResizeForDpi(760, 980);
+        SetUpWindow(760, 880);
 
         SizeSlider.Value = DefaultLinuxGb;
         _ready = true;
@@ -44,10 +45,29 @@ public sealed partial class MainWindow : Window
     [DllImport("user32.dll")]
     private static extern uint GetDpiForWindow(IntPtr hwnd);
 
-    private void ResizeForDpi(int width, int height)
+    // Fixed-size window with the app icon, centered on the screen it opens on.
+    private void SetUpWindow(int width, int height)
     {
-        var scale = GetDpiForWindow(WinRT.Interop.WindowNative.GetWindowHandle(this)) / 96.0;
-        AppWindow.Resize(new Windows.Graphics.SizeInt32((int)(width * scale), (int)(height * scale)));
+        ExtendsContentIntoTitleBar = true;
+        SetTitleBar(AppTitleBar);
+
+        string assets = Path.Combine(AppContext.BaseDirectory, "Assets");
+        AppWindow.SetIcon(Path.Combine(assets, "Shipbottle.ico"));
+        TitleBarIcon.Source = new BitmapImage(new Uri(Path.Combine(assets, "Shipbottle.png")));
+
+        if (AppWindow.Presenter is OverlappedPresenter presenter)
+        {
+            presenter.IsResizable = false;
+            presenter.IsMaximizable = false;
+        }
+
+        // Scale for the display, but never larger than its work area: the window can't be resized,
+        // and the form scrolls if it doesn't fit.
+        double scale = GetDpiForWindow(WinRT.Interop.WindowNative.GetWindowHandle(this)) / 96.0;
+        var work = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Primary).WorkArea;
+        int w = Math.Min((int)(width * scale), work.Width);
+        int h = Math.Min((int)(height * scale), work.Height);
+        AppWindow.MoveAndResize(new RectInt32(work.X + (work.Width - w) / 2, work.Y + (work.Height - h) / 2, w, h));
     }
 
     // ---------- 1. ISO ----------

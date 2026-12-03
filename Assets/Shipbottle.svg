@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <g transform="translate(128 118) scale(1.08) rotate(-30) translate(-134 -136)"><defs>
+    <linearGradient id="glass" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#E6F6FF"/>
+      <stop offset="1" stop-color="#A7D8F2"/>
+    </linearGradient>
+    <linearGradient id="sea" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3B9AE8"/>
+      <stop offset="1" stop-color="#1E6FC4"/>
+    </linearGradient>
+    <clipPath id="inside">
+      <path id="bottle" d="M72 72 H160 C184 72 192 104 210 108 H224 V164 H210 C192 168 184 200 160 200 H72 C42 200 22 172 22 136 C22 100 42 72 72 72 Z"/>
+    </clipPath>
+  </defs>
+  <use href="#bottle" fill="url(#glass)"/>
+  <g clip-path="url(#inside)">
+    <path d="M10 166 C40 154 70 178 100 166 S160 154 190 166 S230 178 240 170 V220 H10 Z" fill="url(#sea)"/>
+    <path d="M66 160 H162 L148 180 H82 Z" fill="#5B3A26"/>
+    <rect x="111" y="86" width="5" height="76" rx="2" fill="#3F2A1C"/>
+    <path d="M118 92 V156 H160 Z" fill="#F97316"/>
+    <path d="M109 102 V156 H74 Z" fill="#FFFFFF" stroke="#C9DDEB" stroke-width="2" stroke-linejoin="round"/>
+    <path d="M113 86 L130 92 L113 98 Z" fill="#F97316"/>
+  </g>
+  <path d="M72 88 H152" stroke="#FFFFFF" stroke-opacity="0.75" stroke-width="8" stroke-linecap="round"/>
+  <use href="#bottle" fill="none" stroke="#1F5FA8" stroke-width="8" stroke-linejoin="round"/>
+  <rect x="222" y="112" width="24" height="48" rx="6" fill="#C08A57" stroke="#7A5230" stroke-width="5"/>
+</g></svg>

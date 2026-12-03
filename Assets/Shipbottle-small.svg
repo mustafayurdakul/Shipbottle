@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <g transform="translate(128 118) scale(1.08) rotate(-30) translate(-134 -136)"><defs>
+    <clipPath id="inside">
+      <path id="bottle" d="M60 64 H160 C184 64 190 100 208 104 H222 V168 H208 C190 172 184 208 160 208 H60 C34 208 14 176 14 136 C14 96 34 64 60 64 Z"/>
+    </clipPath>
+  </defs>
+  <use href="#bottle" fill="#D6EFFC"/>
+  <g clip-path="url(#inside)">
+    <rect x="0" y="168" width="256" height="60" fill="#2F86D8"/>
+    <path d="M58 160 H170 L154 184 H74 Z" fill="#5B3A26"/>
+    <path d="M114 78 V160 H172 Z" fill="#F97316"/>
+  </g>
+  <use href="#bottle" fill="none" stroke="#1F5FA8" stroke-width="18" stroke-linejoin="round"/>
+  <rect x="216" y="108" width="32" height="56" rx="8" fill="#C08A57" stroke="#7A5230" stroke-width="10"/>
+</g></svg>
