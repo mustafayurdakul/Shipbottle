@@ -34,27 +34,38 @@ jobs:
 
       - name: Add QEMU
         run: |
-          $base = 'https://qemu.weilnetz.de/w64'
-          Invoke-WebRequest "$base/$env:QEMU_SETUP" -OutFile qemu-setup.exe
-          Invoke-WebRequest "$base/$($env:QEMU_SETUP -replace '\.exe$', '.sha512')" -OutFile qemu-setup.sha512
-          $expected = ((Get-Content qemu-setup.sha512 -Raw).Trim() -split '\s+')[0]
-          $actual = (Get-FileHash qemu-setup.exe -Algorithm SHA512).Hash
-          Write-Host "QEMU installer SHA-512: $actual"
-          if ($actual -ne $expected) { throw "QEMU installer checksum doesn't match $base" }
+          try {
+            $base = 'https://qemu.weilnetz.de/w64'
+            Invoke-WebRequest "$base/$env:QEMU_SETUP" -OutFile qemu-setup.exe
+            Invoke-WebRequest "$base/$($env:QEMU_SETUP -replace '\.exe$', '.sha512')" -OutFile qemu-setup.sha512
+            $expected = ((Get-Content qemu-setup.sha512 -Raw).Trim() -split '\s+')[0]
+            $actual = (Get-FileHash qemu-setup.exe -Algorithm SHA512).Hash
+            Write-Host "QEMU installer SHA-512: $actual"
+            if ($actual -ne $expected) { throw "checksum $actual doesn't match $expected" }
 
-          # Extract without installing; keep only the x86-64 emulator, its firmware, and shared files.
-          7z x qemu-setup.exe -oout\qemu -y | Out-Null
-          Remove-Item -Recurse -Force 'out\qemu\$PLUGINSDIR' -ErrorAction SilentlyContinue
-          Get-ChildItem out\qemu -Filter 'qemu-system-*.exe' | Where-Object Name -notlike 'qemu-system-x86_64*' | Remove-Item
-          Get-ChildItem out\qemu\share -Filter 'edk2-*' | Where-Object Name -notmatch '^edk2-(x86_64|i386)-|^edk2-licenses' | Remove-Item
-          foreach ($f in 'qemu-system-x86_64.exe', 'qemu-img.exe', 'share\edk2-x86_64-code.fd', 'share\edk2-i386-vars.fd') {
-            if (-not (Test-Path "out\qemu\$f")) { throw "Missing after extraction: $f" }
-          }
-          Set-Content out\qemu\SOURCE.txt @"
+            # Extract without installing; keep only the x86-64 emulator, its firmware, and shared files.
+            7z x qemu-setup.exe -oout\qemu -y | Out-Null
+            if ($LASTEXITCODE -ne 0) { throw "7z exited with code $LASTEXITCODE" }
+            Remove-Item -Recurse -Force 'out\qemu\$PLUGINSDIR' -ErrorAction SilentlyContinue
+            Get-ChildItem out\qemu -Filter 'qemu-system-*.exe' | Where-Object Name -notlike 'qemu-system-x86_64*' | Remove-Item
+            Get-ChildItem out\qemu\share -Filter 'edk2-*' | Where-Object Name -notmatch '^edk2-(x86_64|i386)-|^edk2-licenses' | Remove-Item
+            foreach ($f in 'qemu-system-x86_64.exe', 'qemu-img.exe', 'share\edk2-x86_64-code.fd', 'share\edk2-i386-vars.fd') {
+              if (-not (Test-Path "out\qemu\$f")) { throw "missing after extraction: $f" }
+            }
+            Set-Content out\qemu\SOURCE.txt @"
           QEMU $env:QEMU_VERSION for Windows, built by Stefan Weil: https://qemu.weilnetz.de/w64/
           License: GNU General Public License v2 (https://www.qemu.org/license/)
           Source code: https://download.qemu.org/qemu-$env:QEMU_VERSION.tar.xz
           "@
+          }
+          catch {
+            # Annotations are readable without signing in, unlike the job log.
+            $tree = if (Test-Path out\qemu) {
+              (Get-ChildItem out\qemu -Recurse -Depth 1 | Select-Object -First 60 | ForEach-Object { $_.FullName.Replace("$PWD\out\qemu\", '') }) -join ' | '
+            } else { 'out\qemu was not created' }
+            Write-Host "::error title=Add QEMU failed::$($_.Exception.Message) -- extracted: $tree"
+            exit 1
+          }
 
       - name: Package
         run: Compress-Archive -Path out\* -DestinationPath "Shipbottle-$env:TAG-win-x64.zip"
