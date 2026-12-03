@@ -301,7 +301,6 @@ public sealed partial class MainWindow : Window
     {
         if (!_ready) return;
         UserError.Visibility = Autoinstall.IsValidUser(UserName) ? Visibility.Collapsed : Visibility.Visible;
-        RegenerateYaml();
     }
 
     // ---------- Advanced ----------
@@ -312,7 +311,7 @@ public sealed partial class MainWindow : Window
     private void RegenerateYaml()
     {
         if (!_ready || YamlEditedByUser) return;
-        _generatedYaml = Autoinstall.Template(UserName);
+        _generatedYaml = Autoinstall.Template();
         YamlBox.Text = _generatedYaml;
     }
 
@@ -361,6 +360,7 @@ public sealed partial class MainWindow : Window
             IsoPath: IsoBox.Text,
             Disk: SelectedDisk!,
             UserDataTemplate: Autoinstall.Normalize(YamlBox.Text),
+            User: UserName,
             Password: PassBox.Password,
             EspBytes: EspBytes,
             RootBytes: RootBytes,

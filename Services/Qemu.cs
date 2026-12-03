@@ -85,14 +85,12 @@ public static class Qemu
     public static Process StartInstall(IsoImage iso, string isoPath, DiskInfo disk, string kernelArguments, bool network)
     {
         string sector = disk.LogicalSectorSize.ToString();
-        // Half the PC, within 4–8 GB and 2–8 CPUs: more memory caches the ISO, more CPUs unpack it faster.
-        long memoryMiB = Math.Clamp(GC.GetGCMemoryInfo().TotalAvailableMemoryBytes / 2 / (1024 * 1024), 4096, 8192);
-        int cpus = Math.Clamp(Environment.ProcessorCount / 2, 2, 8);
         var args = new[]
         {
             "-machine", "q35",
-            "-m", memoryMiB.ToString(),
-            "-smp", cpus.ToString(),
+            // Measured: 4 GB / 4 CPUs installed in 15 min; 8 GB / 8 CPUs (with other changes) took 3 hours.
+            "-m", "4096",
+            "-smp", Math.Min(4, Environment.ProcessorCount).ToString(),
             "-accel", "whpx,kernel-irqchip=off",
             "-accel", "tcg",
             "-drive", $"if=pflash,format=raw,readonly=on,file={Escape(FirmwareCode)}",

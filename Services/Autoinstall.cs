@@ -8,6 +8,8 @@ public static partial class Autoinstall
     // Filled in when Install runs. Users may edit everything else in the Advanced settings.
     public const string PasswordToken = "${PASSWORD_HASH}";
     public const string StorageToken = "${STORAGE}";
+    // The Username field, so it still applies after the file was edited by hand.
+    public const string UserToken = "${USERNAME}";
 
     // Written to the serial port by the commands below; the app reads them to know how the install ended.
     public const string SuccessMarker = "SHIPBOTTLE-INSTALL-OK";
@@ -24,21 +26,22 @@ public static partial class Autoinstall
 
     public static bool IsValidUser(string user) => UserPattern().IsMatch(user);
 
-    public static string Template(string user) => $$"""
+    public static string Template() => $$"""
         #cloud-config
         autoinstall:
           version: 1
           identity:
             hostname: shipbottle
-            username: {{user}}
+            username: {{UserToken}}
             password: "{{PasswordToken}}"
           storage:
             config: {{StorageToken}}
           early-commands:
             - echo {{InstallingMarker}} > /dev/ttyS0
             # Installer steps to the serial port too, so Shipbottle's log shows how long each one took.
+            # Its own systemd unit: a plain background process is stopped when this command ends.
             - |
-              setsid sh -c 'tail -n0 -F /var/log/installer/subiquity-server-debug.log | grep --line-buffered -E "(start|finish): subiquity/Install" > /dev/ttyS0' < /dev/null > /dev/null 2>&1 &
+              systemd-run --unit=shipbottle-steps --collect sh -c 'journalctl -f -n0 -o cat | grep --line-buffered -E "(start|finish): " | grep --line-buffered -vE "_(GET|POST|PUT)" > /dev/ttyS0'
           late-commands:
             - echo {{ConfiguringMarker}} > /dev/ttyS0
             - |
@@ -54,8 +57,9 @@ public static partial class Autoinstall
           shutdown: poweroff
         """;
 
-    public static string Render(string template, string passwordHash, string storageJson) =>
-        Normalize(template).Replace(PasswordToken, passwordHash).Replace(StorageToken, storageJson);
+    // user must already pass IsValidUser: it goes into the YAML as it is.
+    public static string Render(string template, string user, string passwordHash, string storageJson) =>
+        Normalize(template).Replace(UserToken, user).Replace(PasswordToken, passwordHash).Replace(StorageToken, storageJson);
 
     // Without a storage section Ubuntu's installer would erase the whole disk, so it must stay.
     public static bool HasStorage(string userData) => userData.Contains("storage:", StringComparison.Ordinal);
