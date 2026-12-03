@@ -44,8 +44,14 @@ public static class DiskService
         return disks;
     }
 
-    public static IReadOnlyList<DiskInfo> GetEligible() =>
-        GetAll().Where(d => d.IsEligible).OrderBy(d => d.Number).ToList();
+    public static IReadOnlyList<DiskInfo> GetEligible()
+    {
+        var all = GetAll();
+        // Every disk goes in the log, so "my disk isn't listed" can be explained later.
+        foreach (var d in all)
+            Log.Info($"Disk {d.Number}: {d.FriendlyName}, {DiskLayout.Gb(d.Size)}, bus {d.BusType}, boot={d.IsBoot}, system={d.IsSystem}, style={d.PartitionStyle}, sector={d.LogicalSectorSize}, eligible={d.IsEligible}");
+        return all.Where(d => d.IsEligible).OrderBy(d => d.Number).ToList();
+    }
 
     // Disk numbers can change after a replug. Find the disk again by UniqueId and confirm it is
     // still eligible; otherwise return null and do nothing.
@@ -82,6 +88,25 @@ public static class DiskService
             }
         }
         return list.OrderBy(p => p.Offset).ToList();
+    }
+
+    // Partitions plus the smallest size the partition Shipbottle would shrink can take.
+    // Read-only; Windows computes the minimum from the files on the partition.
+    public static (IReadOnlyList<PartitionInfo> Partitions, ulong ShrinkMin) ReadLayout(DiskInfo disk)
+    {
+        var partitions = GetPartitions(disk.Number);
+        foreach (var p in partitions)
+            Log.Info($"  Partition {p.Number}: offset {p.Offset}, size {p.Size} ({DiskLayout.Gb(p.Size)}), type {p.GptType}, fs '{p.FileSystem}', label '{p.Label}'");
+
+        ulong shrinkMin = 0;
+        if (DiskLayout.ShrinkCandidate(disk.PartitionStyle, disk.Size, partitions) is { } candidate)
+        {
+            using var p = OpenPartition(disk, candidate);
+            using var sizes = Invoke(p, "GetSupportedSize", new());
+            shrinkMin = Convert.ToUInt64(sizes["SizeMin"]);
+            Log.Info($"  Partition {candidate.Number} can shrink to {shrinkMin} bytes ({DiskLayout.Gb(shrinkMin)})");
+        }
+        return (partitions, shrinkMin);
     }
 
     // ---------- Changes ----------
@@ -223,12 +248,22 @@ public static class DiskService
             inParams = obj.GetMethodParameters(method);
             foreach (var (name, value) in args) inParams[name] = value;
         }
+        string call = $"{obj.ClassPath.ClassName}.{method}({string.Join(", ", args.Select(a => $"{a.Key}={a.Value}"))})";
         var result = obj.InvokeMethod(method, inParams, null);
         inParams?.Dispose();
         uint code = Convert.ToUInt32(result["ReturnValue"]);
         if (code != 0)
+        {
+            Log.Error($"{call} returned {code}; extended status: {TryGet(result, "ExtendedStatus")}");
             throw new InstallException($"Windows couldn't complete {method} (error {code}).");
+        }
+        Log.Info($"{call} returned 0");
         return result;
+    }
+
+    private static object? TryGet(ManagementBaseObject obj, string property)
+    {
+        try { return obj[property]; } catch (ManagementException) { return null; }
     }
 
     // Some storage changes show up a moment later; poll briefly instead of failing at once.

@@ -34,6 +34,7 @@ public sealed partial class IsoImage : IDisposable
         image.Get();
 
         bool mountedByUs = image["Attached"] is not true;
+        Log.Info($"ISO {isoPath}: {new FileInfo(isoPath).Length} bytes, already mounted: {!mountedByUs}");
         if (mountedByUs)
         {
             // Access 3 = read-only.
@@ -45,6 +46,7 @@ public sealed partial class IsoImage : IDisposable
         {
             string root = WaitForDriveLetter(image);
             string info = ReadText(root, @".disk\info");
+            Log.Info($"ISO mounted at {root}; .disk/info: {info.Trim()}");
             var version = VersionPattern().Match(info);
             if (!version.Success)
                 throw new InstallException("This ISO isn't an Ubuntu installer.");
@@ -54,6 +56,7 @@ public sealed partial class IsoImage : IDisposable
             var boot = BootEntry.Parse(ReadText(root, @"boot\grub\grub.cfg"))
                 ?? throw new InstallException("The ISO's boot menu couldn't be read.");
             iso = new IsoImage(image, mountedByUs, root, boot);
+            Log.Info($"Boot entry: kernel {boot.Kernel}, initrd {boot.Initrd}, arguments '{boot.Arguments}'");
             if (!File.Exists(iso.KernelPath) || !File.Exists(iso.InitrdPath))
                 throw new InstallException("The installer's kernel wasn't found on the ISO.");
             return iso;

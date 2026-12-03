@@ -22,6 +22,16 @@ Try it first on a disk with nothing important on it.
 The internal disks are never attached to the virtual machine, and its UEFI is virtual, so the PC's own
 boot entries are not touched. Nothing is written to the Windows disk.
 
+## Logs
+
+Every run writes a log to the `logs` folder next to `Shipbottle.exe` (nothing is written elsewhere).
+When something goes wrong, the error message has a **Show log** button, and Advanced settings has
+**Open logs folder**. Attach the newest `shipbottle-*.log` to a bug report.
+
+The log contains the app version, the Windows version, every disk and partition Shipbottle sees
+(names and sizes, not serial numbers), each check, every change it makes to the disk, the QEMU command line,
+and the installer's full console output. Passwords and password hashes are never written.
+
 ## Tests
 
 ```

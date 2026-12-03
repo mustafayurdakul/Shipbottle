@@ -9,7 +9,7 @@
         <MicaBackdrop />
     </Window.SystemBackdrop>
 
-    <Grid>
+    <Grid x:Name="RootGrid">
         <Grid.Resources>
             <Style x:Key="Card" TargetType="Border">
                 <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}" />
@@ -38,6 +38,39 @@
                 <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
                 <Setter Property="TextWrapping" Value="Wrap" />
             </Style>
+
+            <!-- Disk bar colors; the legend uses the same ones. Keys match SegmentKind names. -->
+            <Style x:Key="SegmentUbuntu" TargetType="Border">
+                <Setter Property="Background" Value="{ThemeResource AccentFillColorDefaultBrush}" />
+            </Style>
+            <Style x:Key="SegmentEfi" TargetType="Border">
+                <Setter Property="Background" Value="{ThemeResource SystemFillColorCautionBrush}" />
+            </Style>
+            <Style x:Key="SegmentStorage" TargetType="Border">
+                <Setter Property="Background" Value="{ThemeResource ControlStrongFillColorDefaultBrush}" />
+            </Style>
+            <Style x:Key="SegmentOther" TargetType="Border">
+                <Setter Property="Background" Value="{ThemeResource ControlStrongFillColorDisabledBrush}" />
+            </Style>
+            <Style x:Key="SegmentFree" TargetType="Border">
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="BorderBrush" Value="{ThemeResource ControlStrongStrokeColorDefaultBrush}" />
+                <Setter Property="BorderThickness" Value="1" />
+            </Style>
+
+            <!-- Install step icons. -->
+            <Style x:Key="StepPending" TargetType="FontIcon">
+                <Setter Property="Glyph" Value="&#xEA3A;" />
+                <Setter Property="Foreground" Value="{ThemeResource TextFillColorTertiaryBrush}" />
+            </Style>
+            <Style x:Key="StepDone" TargetType="FontIcon">
+                <Setter Property="Glyph" Value="&#xE73E;" />
+                <Setter Property="Foreground" Value="{ThemeResource SystemFillColorSuccessBrush}" />
+            </Style>
+            <Style x:Key="StepFailed" TargetType="FontIcon">
+                <Setter Property="Glyph" Value="&#xE711;" />
+                <Setter Property="Foreground" Value="{ThemeResource SystemFillColorCriticalBrush}" />
+            </Style>
         </Grid.Resources>
 
         <Grid.RowDefinitions>
@@ -63,143 +96,160 @@
 
                 <InfoBar x:Name="Status" IsOpen="False" IsClosable="True" />
 
-                <!-- 1. ISO -->
-                <Border Style="{StaticResource Card}">
-                    <StackPanel Spacing="10">
-                        <StackPanel Orientation="Horizontal">
-                            <Border Style="{StaticResource StepNumber}"><TextBlock Text="1" Style="{StaticResource StepNumberText}" /></Border>
-                            <TextBlock Text="Ubuntu ISO" Style="{StaticResource StepTitle}" />
-                        </StackPanel>
-                        <Grid ColumnSpacing="8">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <TextBox x:Name="IsoBox" IsReadOnly="True" PlaceholderText="Select an Ubuntu Desktop ISO file" />
-                            <Button Grid.Column="1" Content="Browse" Click="BrowseIso_Click" />
-                        </Grid>
-                    </StackPanel>
-                </Border>
-
-                <!-- 2. Disk -->
-                <Border Style="{StaticResource Card}">
-                    <StackPanel Spacing="10">
-                        <StackPanel Orientation="Horizontal">
-                            <Border Style="{StaticResource StepNumber}"><TextBlock Text="2" Style="{StaticResource StepNumberText}" /></Border>
-                            <TextBlock Text="Target disk" Style="{StaticResource StepTitle}" />
-                        </StackPanel>
-                        <Grid ColumnSpacing="8">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <ComboBox x:Name="DiskCombo" HorizontalAlignment="Stretch" PlaceholderText="Searching for disks…" SelectionChanged="DiskCombo_SelectionChanged" />
-                            <Button Grid.Column="1" Click="RefreshDisks_Click" ToolTipService.ToolTip="Refresh disks" AutomationProperties.Name="Refresh disks">
-                                <FontIcon Glyph="&#xE72C;" FontSize="14" />
-                            </Button>
-                        </Grid>
-                        <TextBlock Style="{StaticResource Hint}" Text="Only USB-connected disks are listed. The Windows disk and internal NVMe drives never appear here." />
-                    </StackPanel>
-                </Border>
-
-                <!-- 3. Space -->
-                <Border Style="{StaticResource Card}">
-                    <StackPanel Spacing="10">
-                        <StackPanel Orientation="Horizontal">
-                            <Border Style="{StaticResource StepNumber}"><TextBlock Text="3" Style="{StaticResource StepNumberText}" /></Border>
-                            <TextBlock Text="Space for Ubuntu" Style="{StaticResource StepTitle}" />
-                        </StackPanel>
-                        <Border CornerRadius="4" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" Height="32">
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition x:Name="DataCol" Width="650*" />
-                                    <ColumnDefinition Width="6" />
-                                    <ColumnDefinition x:Name="LinuxCol" Width="350*" />
-                                </Grid.ColumnDefinitions>
-                                <Border Background="{ThemeResource ControlFillColorSecondaryBrush}">
-                                    <TextBlock Text="Data" Margin="10,0" VerticalAlignment="Center" Style="{StaticResource Hint}" TextWrapping="NoWrap" />
-                                </Border>
-                                <Border Grid.Column="1" Background="{ThemeResource AccentFillColorDefaultBrush}" ToolTipService.ToolTip="EFI" />
-                                <Border Grid.Column="2" Background="{ThemeResource AccentFillColorSecondaryBrush}">
-                                    <TextBlock Text="Ubuntu" Margin="10,0" VerticalAlignment="Center" FontSize="12" Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}" />
-                                </Border>
-                            </Grid>
-                        </Border>
-                        <Grid ColumnSpacing="12">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <Slider x:Name="SizeSlider" Minimum="30" Maximum="1000" StepFrequency="10" ValueChanged="SizeSlider_ValueChanged" AutomationProperties.Name="Space for Ubuntu (GB)" />
-                            <TextBlock x:Name="SizeText" Grid.Column="1" MinWidth="64" TextAlignment="Right" VerticalAlignment="Center" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                        </Grid>
-                        <TextBlock x:Name="AreaSummary" Style="{StaticResource Hint}" />
-                        <TextBlock x:Name="PlanText" Style="{StaticResource Hint}" Visibility="Collapsed" />
-                        <TextBlock x:Name="PlanError" Style="{StaticResource Hint}" Visibility="Collapsed"
-                                   Foreground="{ThemeResource SystemFillColorCriticalBrush}" />
-                    </StackPanel>
-                </Border>
-
-                <!-- 4. User -->
-                <Border Style="{StaticResource Card}">
-                    <StackPanel Spacing="10">
-                        <StackPanel Orientation="Horizontal">
-                            <Border Style="{StaticResource StepNumber}"><TextBlock Text="4" Style="{StaticResource StepNumberText}" /></Border>
-                            <TextBlock Text="User" Style="{StaticResource StepTitle}" />
-                        </StackPanel>
-                        <Grid ColumnSpacing="12">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-                            <TextBox x:Name="UserBox" Header="Username" Text="ubuntu" IsSpellCheckEnabled="False" TextChanged="UserBox_TextChanged" />
-                            <PasswordBox x:Name="PassBox" Grid.Column="1" Header="Password" />
-                        </Grid>
-                        <TextBlock x:Name="UserError" Style="{StaticResource Hint}" Foreground="{ThemeResource SystemFillColorCriticalBrush}" Visibility="Collapsed"
-                                   Text="Username must start with a lowercase letter or _ and may contain only lowercase letters, digits, _ and - (up to 32 characters)." />
-                    </StackPanel>
-                </Border>
-
-                <!-- Advanced -->
-                <Expander Header="Advanced settings" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                <!-- Install progress: one row per step, built in code. -->
+                <Border x:Name="ProgressCard" Style="{StaticResource Card}" Visibility="Collapsed">
                     <StackPanel Spacing="12">
-                        <NumberBox x:Name="EfiBox" Header="EFI partition (MB)" Value="300" Minimum="260" Maximum="2048"
-                                   SmallChange="10" LargeChange="100" SpinButtonPlacementMode="Inline"
-                                   HorizontalAlignment="Left" Width="200" ValueChanged="EfiBox_ValueChanged" />
-                        <TextBox x:Name="YamlBox" Header="Autoinstall file" AcceptsReturn="True" TextWrapping="NoWrap"
-                                 FontFamily="Cascadia Mono, Consolas" FontSize="12" Height="320" IsSpellCheckEnabled="False"
-                                 ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.VerticalScrollBarVisibility="Auto" />
-                        <Button Content="Reset to default" HorizontalAlignment="Right" Click="ResetYaml_Click" />
+                        <TextBlock x:Name="ProgressTitle" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                        <StackPanel x:Name="StepsPanel" Spacing="10" />
                     </StackPanel>
-                </Expander>
+                </Border>
 
+                <StackPanel x:Name="FormPanel" Spacing="12">
+
+                    <!-- 1. ISO -->
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel Spacing="10">
+                            <StackPanel Orientation="Horizontal">
+                                <Border Style="{StaticResource StepNumber}"><TextBlock Text="1" Style="{StaticResource StepNumberText}" /></Border>
+                                <TextBlock Text="Ubuntu ISO" Style="{StaticResource StepTitle}" />
+                            </StackPanel>
+                            <Grid ColumnSpacing="8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBox x:Name="IsoBox" IsReadOnly="True" PlaceholderText="Select an Ubuntu Desktop ISO file" />
+                                <Button Grid.Column="1" Content="Browse" Click="BrowseIso_Click" />
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- 2. Disk -->
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel Spacing="10">
+                            <StackPanel Orientation="Horizontal">
+                                <Border Style="{StaticResource StepNumber}"><TextBlock Text="2" Style="{StaticResource StepNumberText}" /></Border>
+                                <TextBlock Text="Target disk" Style="{StaticResource StepTitle}" />
+                            </StackPanel>
+                            <Grid ColumnSpacing="8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <ComboBox x:Name="DiskCombo" HorizontalAlignment="Stretch" PlaceholderText="Searching for disks…" SelectionChanged="DiskCombo_SelectionChanged" />
+                                <Button Grid.Column="1" Click="RefreshDisks_Click" ToolTipService.ToolTip="Refresh disks" AutomationProperties.Name="Refresh disks">
+                                    <FontIcon Glyph="&#xE72C;" FontSize="14" />
+                                </Button>
+                            </Grid>
+                            <TextBlock Style="{StaticResource Hint}" Text="Only USB-connected disks are listed. The Windows disk and internal NVMe drives never appear here." />
+                        </StackPanel>
+                    </Border>
+
+                    <!-- 3. Space -->
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel Spacing="12">
+                            <StackPanel Orientation="Horizontal">
+                                <Border Style="{StaticResource StepNumber}"><TextBlock Text="3" Style="{StaticResource StepNumberText}" /></Border>
+                                <TextBlock Text="Space for Ubuntu" Style="{StaticResource StepTitle}" />
+                            </StackPanel>
+
+                            <!-- The disk as it will be divided, drawn from its real partitions. -->
+                            <Border CornerRadius="4" Height="28" BorderThickness="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}">
+                                <Grid x:Name="LayoutBar" />
+                            </Border>
+                            <Grid x:Name="LegendGrid" ColumnSpacing="10" RowSpacing="6">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" MinWidth="44" />
+                                </Grid.ColumnDefinitions>
+                            </Grid>
+
+                            <StackPanel Spacing="2">
+                                <Grid>
+                                    <TextBlock Text="Ubuntu size" Style="{StaticResource CaptionTextBlockStyle}" VerticalAlignment="Center" />
+                                    <TextBlock x:Name="SizeText" HorizontalAlignment="Right" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                </Grid>
+                                <Slider x:Name="SizeSlider" Minimum="30" Maximum="1000" StepFrequency="1" ValueChanged="SizeSlider_ValueChanged"
+                                        AutomationProperties.Name="Ubuntu size (GB)" />
+                            </StackPanel>
+
+                            <TextBlock x:Name="PlanText" Style="{StaticResource Hint}" />
+                            <TextBlock x:Name="PlanError" Style="{StaticResource Hint}" Visibility="Collapsed"
+                                       Foreground="{ThemeResource SystemFillColorCriticalBrush}" />
+                        </StackPanel>
+                    </Border>
+
+                    <!-- 4. User -->
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel Spacing="10">
+                            <StackPanel Orientation="Horizontal">
+                                <Border Style="{StaticResource StepNumber}"><TextBlock Text="4" Style="{StaticResource StepNumberText}" /></Border>
+                                <TextBlock Text="User" Style="{StaticResource StepTitle}" />
+                            </StackPanel>
+                            <Grid ColumnSpacing="12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <TextBox x:Name="UserBox" Header="Username" Text="ubuntu" IsSpellCheckEnabled="False" TextChanged="UserBox_TextChanged" />
+                                <PasswordBox x:Name="PassBox" Grid.Column="1" Header="Password" />
+                            </Grid>
+                            <TextBlock x:Name="UserError" Style="{StaticResource Hint}" Foreground="{ThemeResource SystemFillColorCriticalBrush}" Visibility="Collapsed"
+                                       Text="Username must start with a lowercase letter or _ and may contain only lowercase letters, digits, _ and - (up to 32 characters)." />
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Advanced -->
+                    <Expander Header="Advanced settings" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                        <StackPanel Spacing="12">
+                            <NumberBox x:Name="EfiBox" Header="EFI partition (MB)" Value="300" Minimum="260" Maximum="2048"
+                                       SmallChange="10" LargeChange="100" SpinButtonPlacementMode="Inline"
+                                       HorizontalAlignment="Left" Width="200" ValueChanged="EfiBox_ValueChanged" />
+                            <TextBox x:Name="YamlBox" Header="Autoinstall file" AcceptsReturn="True" TextWrapping="NoWrap"
+                                     FontFamily="Cascadia Mono, Consolas" FontSize="12" Height="320" IsSpellCheckEnabled="False"
+                                     ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.VerticalScrollBarVisibility="Auto" />
+                            <Grid ColumnSpacing="8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <Button Content="Open logs folder" Click="OpenLogs_Click" />
+                                <Button Grid.Column="2" Content="Reset to default" Click="ResetYaml_Click" />
+                            </Grid>
+                        </StackPanel>
+                    </Expander>
+
+                </StackPanel>
             </StackPanel>
         </ScrollViewer>
 
         <!-- Footer -->
         <Border Grid.Row="2" Padding="24,12" BorderThickness="0,1,0,0"
                 BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" Background="{ThemeResource LayerFillColorDefaultBrush}">
-            <Grid ColumnSpacing="8">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-                <StackPanel x:Name="WarningPanel" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                    <FontIcon Glyph="&#xE7BA;" FontSize="14" Foreground="{ThemeResource SystemFillColorCautionBrush}" />
-                    <TextBlock Text="Data in the selected space will be erased" Style="{StaticResource CaptionTextBlockStyle}" VerticalAlignment="Center" />
-                </StackPanel>
-                <Grid x:Name="BusyPanel" Visibility="Collapsed" ColumnSpacing="10" VerticalAlignment="Center">
+            <Grid RowSpacing="10">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <ProgressBar x:Name="StageBar" Visibility="Collapsed" />
+                <Grid Grid.Row="1" ColumnSpacing="8">
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
-                    <ProgressRing x:Name="Spinner" IsActive="False" Width="16" Height="16" />
-                    <TextBlock x:Name="ElapsedText" Grid.Column="1" Style="{StaticResource CaptionTextBlockStyle}" VerticalAlignment="Center" />
-                    <TextBlock x:Name="ProgressText" Grid.Column="2" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                               TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                    <StackPanel x:Name="WarningPanel" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                        <FontIcon Glyph="&#xE7BA;" FontSize="14" Foreground="{ThemeResource SystemFillColorCautionBrush}" />
+                        <TextBlock Text="Data in the selected space will be erased" Style="{StaticResource CaptionTextBlockStyle}" VerticalAlignment="Center" />
+                    </StackPanel>
+                    <StackPanel x:Name="BusyPanel" Visibility="Collapsed" VerticalAlignment="Center">
+                        <TextBlock x:Name="StageText" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                        <TextBlock x:Name="ElapsedText" Style="{StaticResource Hint}" />
+                    </StackPanel>
+                    <Button x:Name="InstallButton" Grid.Column="1" Content="Install" Style="{StaticResource AccentButtonStyle}" Click="Install_Click" />
                 </Grid>
-                <Button x:Name="InstallButton" Grid.Column="1" Content="Install" Style="{StaticResource AccentButtonStyle}" Click="Install_Click" />
             </Grid>
         </Border>
     </Grid>

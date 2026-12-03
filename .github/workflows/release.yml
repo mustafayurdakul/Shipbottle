@@ -30,7 +30,8 @@ jobs:
         run: dotnet run --project Tests/Shipbottle.Tests.csproj -c Release
 
       - name: Build
-        run: dotnet publish Shipbottle.csproj -c Release -p:Platform=x64 -o out
+        # The version goes into the exe, so logs say which release wrote them.
+        run: dotnet publish Shipbottle.csproj -c Release -p:Platform=x64 -p:Version=$($env:TAG.Substring(1)) -o out
 
       - name: Add QEMU
         run: |

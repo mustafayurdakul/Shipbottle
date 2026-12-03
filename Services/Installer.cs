@@ -14,6 +14,9 @@ public sealed class PreparedInstall(InstallRequest request, DiskInfo disk, IsoIm
     public void Dispose() => Iso.Dispose();
 }
 
+// The steps shown to the user, in order.
+public enum InstallStage { Checking, PreparingDisk, StartingInstaller, Installing, Configuring, Finishing }
+
 public static partial class Installer
 {
     // Kernel arguments for the installer: run unattended, read the autoinstall file from the
@@ -29,42 +32,48 @@ public static partial class Installer
     // Every check that can fail runs here, before anything on the disk is changed.
     public static PreparedInstall Prepare(InstallRequest request)
     {
+        Log.Info($"Install requested: ISO {request.IsoPath}, disk {request.Disk.Number} ({request.Disk.FriendlyName}), EFI {request.EspBytes} bytes, Ubuntu {request.RootBytes} bytes");
+        Log.Block("Autoinstall template", request.UserDataTemplate);
+
         if (Qemu.FindProblem() is { } missing)
-            throw new InstallException($"QEMU isn't ready. {missing}");
+            throw Fail($"QEMU isn't ready. {missing}");
+        Log.Info($"QEMU: {Qemu.Version()}");
         if (!Qemu.IsHypervisorPlatformEnabled())
-            throw new InstallException("Windows Hypervisor Platform is off. Turn it on with \"Enable-WindowsOptionalFeature -Online -FeatureName HypervisorPlatform\" in an administrator PowerShell, restart, and try again.");
+            throw Fail("Windows Hypervisor Platform is off. Turn it on with \"Enable-WindowsOptionalFeature -Online -FeatureName HypervisorPlatform\" in an administrator PowerShell, restart, and try again.");
 
         var disk = DiskService.Revalidate(request.Disk)
-            ?? throw new InstallException("The selected disk changed or was disconnected. Refresh the list and choose it again.");
+            ?? throw Fail("The selected disk changed or was disconnected. Refresh the list and choose it again.");
         if (!Qemu.CanReadDisk(disk))
-            throw new InstallException("QEMU can't read the selected disk. Nothing was changed.");
+            throw Fail("QEMU can't read the selected disk. Nothing was changed.");
 
-        var (plan, error) = DiskLayout.Plan(disk.PartitionStyle, disk.Size, DiskService.GetPartitions(disk.Number),
-            request.EspBytes, request.RootBytes);
-        if (plan is null) throw new InstallException(error!);
+        var (partitions, shrinkMin) = DiskService.ReadLayout(disk);
+        var (plan, error) = DiskLayout.Plan(disk.PartitionStyle, disk.Size, partitions, request.EspBytes, request.RootBytes, shrinkMin);
+        if (plan is null) throw Fail(error!);
+        Log.Info($"Plan: {Describe(plan)}");
 
         return new PreparedInstall(request, disk, IsoImage.Open(request.IsoPath), plan);
     }
 
-    public static async Task ExecuteAsync(PreparedInstall prepared, IProgress<string> progress, CancellationToken cancel)
+    public static async Task ExecuteAsync(PreparedInstall prepared, IProgress<InstallStage> stage, CancellationToken cancel)
     {
         var disk = DiskService.Revalidate(prepared.Disk)
-            ?? throw new InstallException("The selected disk changed or was disconnected. Nothing was changed.");
+            ?? throw Fail("The selected disk changed or was disconnected. Nothing was changed.");
 
-        progress.Report("Preparing the disk…");
+        Report(stage, InstallStage.PreparingDisk);
         disk = await Task.Run(() => PrepareDisk(prepared, disk), cancel);
 
         cancel.ThrowIfCancellationRequested();
-        progress.Report("Starting Ubuntu's installer…");
+        Report(stage, InstallStage.StartingInstaller);
         DiskService.SetOffline(disk, true);
         try
         {
-            await RunInstallerAsync(prepared, disk, progress, cancel);
+            await RunInstallerAsync(prepared, disk, stage, cancel);
         }
         finally
         {
             DiskService.SetOffline(disk, false);
         }
+        Log.Info("Install finished; the disk is back online in Windows");
     }
 
     // Called when the window closes mid-install: stop the VM and give the disk back to Windows.
@@ -73,9 +82,27 @@ public static partial class Installer
         lock (RunningLock)
         {
             if (_running is not { } run) return;
+            Log.Warn("Window closed during the install: stopping QEMU and bringing the disk back online");
             TryKill(run.Qemu);
-            try { DiskService.SetOffline(run.Disk, false); } catch { /* Best effort while closing. */ }
+            try { DiskService.SetOffline(run.Disk, false); } catch (Exception ex) { Log.Error("Couldn't bring the disk back online", ex); }
         }
+    }
+
+    private static string Describe(LayoutPlan p) =>
+        $"initialize GPT={p.InitializeGpt}; delete=[{string.Join(", ", p.Delete.Select(d => d.Number))}]; " +
+        $"shrink={(p.Shrink is { } s ? $"partition {s.Number} from {s.Size} to {p.ShrinkToSize}" : "none")}; " +
+        $"EFI at {p.EspOffset} size {p.EspSize}; Ubuntu at {p.RootOffset} size {p.RootSize}";
+
+    private static InstallException Fail(string message)
+    {
+        Log.Error(message);
+        return new InstallException(message);
+    }
+
+    private static void Report(IProgress<InstallStage> stage, InstallStage value)
+    {
+        Log.Info($"Stage: {value}");
+        stage.Report(value);
     }
 
     private static DiskInfo PrepareDisk(PreparedInstall prepared, DiskInfo disk)
@@ -86,11 +113,12 @@ public static partial class Installer
         if (plan.InitializeGpt)
         {
             DiskService.InitializeGpt(disk);
-            disk = DiskService.Revalidate(disk) ?? throw new InstallException("The disk disappeared after it was initialized.");
+            disk = DiskService.Revalidate(disk) ?? throw Fail("The disk disappeared after it was initialized.");
             // Windows may add a reserved partition while initializing, so plan again on the new table.
-            (var replanned, var error) = DiskLayout.Plan(disk.PartitionStyle, disk.Size, DiskService.GetPartitions(disk.Number),
-                request.EspBytes, request.RootBytes);
-            plan = replanned ?? throw new InstallException(error!);
+            var (partitions, shrinkMin) = DiskService.ReadLayout(disk);
+            (var replanned, var error) = DiskLayout.Plan(disk.PartitionStyle, disk.Size, partitions, request.EspBytes, request.RootBytes, shrinkMin);
+            plan = replanned ?? throw Fail(error!);
+            Log.Info($"Plan after initializing: {Describe(plan)}");
         }
 
         foreach (var part in plan.Delete) DiskService.DeletePartition(disk, part);
@@ -102,8 +130,10 @@ public static partial class Installer
         uint esp = DiskService.CreatePartition(disk, plan.EspOffset, plan.EspSize, DiskLayout.BasicDataType);
         DiskService.FormatFat32(disk, esp, "CIDATA");
 
-        string storage = Autoinstall.Storage(DiskService.GetPartitions(disk.Number), esp, root);
+        var final = DiskService.ReadLayout(disk).Partitions;
+        string storage = Autoinstall.Storage(final, esp, root);
         string userData = Autoinstall.Render(request.UserDataTemplate, Sha512Crypt.Hash(request.Password), storage);
+        Log.Block("Autoinstall file written to the EFI partition", userData);
 
         string drive = DiskService.AssignDriveLetter(disk, esp);
         try
@@ -119,32 +149,30 @@ public static partial class Installer
         return disk;
     }
 
-    private static async Task RunInstallerAsync(PreparedInstall prepared, DiskInfo disk, IProgress<string> progress, CancellationToken cancel)
+    private static async Task RunInstallerAsync(PreparedInstall prepared, DiskInfo disk, IProgress<InstallStage> stage, CancellationToken cancel)
     {
         string arguments = prepared.Iso.Boot.InstallArguments(KernelArguments);
         using var qemu = Qemu.StartInstall(prepared.Iso, prepared.Request.IsoPath, disk, arguments);
         lock (RunningLock) _running = (qemu, disk);
 
         bool succeeded = false, failed = false;
-        var tail = new Queue<string>();
         void OnLine(string? raw)
         {
             if (raw is null) return;
             string line = ControlSequences().Replace(raw, "").Trim();
             if (line.Length == 0) return;
-            if (line.Contains(Autoinstall.SuccessMarker)) succeeded = true;
-            if (line.Contains(Autoinstall.FailureMarker) && !failed)
+            Log.Vm(line);
+
+            if (line.Contains(Autoinstall.InstallingMarker)) Report(stage, InstallStage.Installing);
+            else if (line.Contains(Autoinstall.ConfiguringMarker)) Report(stage, InstallStage.Configuring);
+            else if (line.Contains(Autoinstall.SuccessMarker)) { succeeded = true; Report(stage, InstallStage.Finishing); }
+            else if (line.Contains(Autoinstall.FailureMarker) && !failed)
             {
                 failed = true;
-                // Ubuntu's installer waits on its error screen; give it a moment to log, then stop the VM.
+                Log.Error("Ubuntu's installer reported an error; stopping the VM in 10 seconds");
+                // The installer waits on its error screen; give it a moment to log, then stop the VM.
                 _ = Task.Delay(TimeSpan.FromSeconds(10)).ContinueWith(_ => TryKill(qemu));
             }
-            lock (tail)
-            {
-                tail.Enqueue(line);
-                if (tail.Count > 8) tail.Dequeue();
-            }
-            progress.Report(line);
         }
         qemu.OutputDataReceived += (_, e) => OnLine(e.Data);
         qemu.ErrorDataReceived += (_, e) => OnLine(e.Data);
@@ -153,7 +181,7 @@ public static partial class Installer
 
         try
         {
-            using (cancel.Register(() => TryKill(qemu)))
+            using (cancel.Register(() => { Log.Warn("Install cancelled: stopping QEMU"); TryKill(qemu); }))
             {
                 await qemu.WaitForExitAsync(CancellationToken.None);
             }
@@ -163,15 +191,13 @@ public static partial class Installer
         {
             lock (RunningLock) _running = null;
         }
+        Log.Info($"QEMU exited with code {qemu.ExitCode}; success marker seen: {succeeded}, failure marker seen: {failed}");
 
         cancel.ThrowIfCancellationRequested();
         if (succeeded && !failed) return;
-
-        string last;
-        lock (tail) last = string.Join("\n", tail);
-        throw new InstallException(failed
-            ? $"Ubuntu's installer reported an error. Last output:\n{last}"
-            : $"The installer stopped before finishing (QEMU exit code {qemu.ExitCode}). Last output:\n{last}");
+        throw Fail(failed
+            ? "Ubuntu's installer reported an error."
+            : $"The installer stopped before finishing (QEMU exit code {qemu.ExitCode}).");
     }
 
     private static void TryKill(Process p)

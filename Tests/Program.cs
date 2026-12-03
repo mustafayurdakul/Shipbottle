@@ -72,6 +72,45 @@ Check(foreign is null && foreignError!.Contains("EFI partition"), "plan: an EFI 
 var (tooBig, tooBigError) = DiskLayout.Plan(PartitionStyle.Gpt, 100 * GB, [], 300 * MiB, 350 * GB);
 Check(tooBig is null && tooBigError is not null, "plan: a disk that is too small is refused");
 
+// ---------- Largest size, shrink limits and the disk bar ----------
+
+ulong esp300 = 300 * MiB;
+ulong emptyMax = DiskLayout.MaxRootBytes(PartitionStyle.Gpt, Disk, [], esp300);
+ulong emptyMaxGb = (emptyMax - MiB) / GB;
+Check(DiskLayout.Plan(PartitionStyle.Gpt, Disk, [], esp300, emptyMaxGb * GB).Plan is not null
+      && DiskLayout.Plan(PartitionStyle.Gpt, Disk, [], esp300, (emptyMaxGb + 1) * GB).Plan is null,
+      "max size: the slider's largest value fits and one more GB doesn't (empty disk)");
+
+ulong shrinkMin = 100 * GB;
+ulong ntfsMax = DiskLayout.MaxRootBytes(PartitionStyle.Gpt, Disk, [msr, bigNtfs], esp300, shrinkMin);
+ulong ntfsMaxGb = (ntfsMax - MiB) / GB;
+var (fitsShrunk, _) = DiskLayout.Plan(PartitionStyle.Gpt, Disk, [msr, bigNtfs], esp300, ntfsMaxGb * GB, shrinkMin);
+var (tooMuch, tooMuchError) = DiskLayout.Plan(PartitionStyle.Gpt, Disk, [msr, bigNtfs], esp300, (ntfsMaxGb + 1) * GB, shrinkMin);
+Check(fitsShrunk is { Shrink.Number: 2 } && fitsShrunk.ShrinkToSize >= shrinkMin && tooMuch is null && tooMuchError!.Contains("files"),
+      "max size: shrinking stops at the smallest size Windows allows");
+
+Check(DiskLayout.ShrinkCandidate(PartitionStyle.Gpt, Disk, [msr, bigNtfs]) == bigNtfs
+      && DiskLayout.ShrinkCandidate(PartitionStyle.Gpt, Disk, [msr, bigNtfs with { FileSystem = "exFAT" }]) is null
+      && DiskLayout.ShrinkCandidate(PartitionStyle.Gpt, Disk, [msr, data, oldEsp, oldRoot]) == data,
+      "shrink candidate: the last kept partition, only if it is NTFS");
+
+var emptySegments = DiskLayout.Segments(Disk, [], empty);
+Check(emptySegments.Select(s => s.Kind).SequenceEqual([SegmentKind.Efi, SegmentKind.Ubuntu, SegmentKind.Free]),
+      "bar: an empty disk shows EFI, Ubuntu and the free rest");
+var shrinkSegments = DiskLayout.Segments(Disk, [msr, bigNtfs], shrink);
+Check(shrinkSegments.Select(s => s.Kind).SequenceEqual([SegmentKind.Other, SegmentKind.Storage, SegmentKind.Efi, SegmentKind.Ubuntu])
+      && shrinkSegments[1].Size == shrink!.ShrinkToSize && shrinkSegments[1].Label == "Data (NTFS)",
+      "bar: a shrunk partition is drawn at its new size, followed by EFI and Ubuntu");
+var againSegments = DiskLayout.Segments(Disk, [msr, data, oldEsp, oldRoot], again);
+Check(againSegments.Count(s => s.Kind == SegmentKind.Efi) == 1 && againSegments.Count(s => s.Kind == SegmentKind.Ubuntu) == 1
+      && !againSegments.Any(s => s.Label == "Linux"),
+      "bar: a replaced install isn't drawn twice");
+var currentSegments = DiskLayout.Segments(Disk, [msr, data], null);
+Check(currentSegments.Select(s => s.Kind).SequenceEqual([SegmentKind.Other, SegmentKind.Storage, SegmentKind.Free]),
+      "bar: without a plan the disk is drawn as it is now");
+ulong total = shrinkSegments.Aggregate(0UL, (sum, s) => sum + s.Size);
+Check(total <= Disk && Disk - total < 32 * MiB, "bar: segments add up to the disk size, minus alignment slivers");
+
 // ---------- Autoinstall file ----------
 
 var esp = new PartitionInfo(3, oldEspOffset, 300 * MiB, DiskLayout.EspType, "FAT32", "CIDATA");
@@ -96,7 +135,8 @@ using (var json = JsonDocument.Parse(storage))
 
 string rendered = Autoinstall.Render(Autoinstall.Template("ubuntu"), "$6$abc$def", storage);
 Check(rendered.StartsWith("#cloud-config\n") && !rendered.Contains("${") && rendered.Contains("password: \"$6$abc$def\"")
-      && rendered.Contains("config: [{") && rendered.Contains(Autoinstall.SuccessMarker),
+      && rendered.Contains("config: [{") && rendered.Contains(Autoinstall.SuccessMarker)
+      && rendered.Contains(Autoinstall.InstallingMarker) && rendered.Contains(Autoinstall.ConfiguringMarker),
       "render: tokens are filled and the file is cloud-config");
 Check(Autoinstall.HasStorage(rendered) && !Autoinstall.HasStorage("#cloud-config\nautoinstall:\n  version: 1\n"),
       "render: a file without a storage section is detected");

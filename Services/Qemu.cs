@@ -28,11 +28,13 @@ public static class Qemu
     {
         using var searcher = new ManagementObjectSearcher(@"root\cimv2",
             "SELECT InstallState FROM Win32_OptionalFeature WHERE Name = 'HypervisorPlatform'");
+        uint state = 0;
         foreach (ManagementBaseObject f in searcher.Get())
         {
-            using (f) if (Convert.ToUInt32(f["InstallState"]) == 1) return true;
+            using (f) state = Convert.ToUInt32(f["InstallState"]);
         }
-        return false;
+        Log.Info($"Windows Hypervisor Platform install state: {state} (1 = enabled)");
+        return state == 1;
     }
 
     // Opens the disk read-only and reads its header; proves QEMU can reach the raw disk before
@@ -49,10 +51,33 @@ public static class Qemu
         foreach (var a in new[] { "info", "-f", "raw", disk.DevicePath }) psi.ArgumentList.Add(a);
         using var p = Process.Start(psi);
         if (p is null) return false;
-        p.StandardOutput.ReadToEnd();
-        p.StandardError.ReadToEnd();
-        if (!p.WaitForExit(30_000)) { p.Kill(); return false; }
+        var stderr = p.StandardError.ReadToEndAsync();
+        string stdout = p.StandardOutput.ReadToEnd();
+        if (!p.WaitForExit(30_000)) { p.Kill(); Log.Error("qemu-img info timed out"); return false; }
+        Log.Block($"qemu-img info {disk.DevicePath} exited with {p.ExitCode}", (stdout + stderr.Result).Trim());
         return p.ExitCode == 0;
+    }
+
+    // First line of "qemu-system-x86_64 --version", for the log.
+    public static string Version()
+    {
+        try
+        {
+            var psi = new ProcessStartInfo(Exe, "--version")
+            {
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+            };
+            using var p = Process.Start(psi);
+            string text = p?.StandardOutput.ReadToEnd() ?? "";
+            p?.WaitForExit(10_000);
+            return text.Split('\n')[0].Trim();
+        }
+        catch (Exception ex)
+        {
+            return $"unknown ({ex.Message})";
+        }
     }
 
     // Boots the Ubuntu installer straight from the ISO's kernel with the USB disk as the VM's only
@@ -94,7 +119,10 @@ public static class Qemu
             WorkingDirectory = Folder,
         };
         foreach (var a in args) psi.ArgumentList.Add(a);
-        return Process.Start(psi) ?? throw new InstallException("QEMU couldn't be started.");
+        Log.Info($"Starting QEMU: \"{Exe}\" {string.Join(" ", args.Select(a => a.Contains(' ') ? $"\"{a}\"" : a))}");
+        var process = Process.Start(psi) ?? throw new InstallException("QEMU couldn't be started.");
+        Log.Info($"QEMU started, process {process.Id}");
+        return process;
     }
 
     // QEMU option values are comma-separated; a comma inside a path is escaped by doubling it.

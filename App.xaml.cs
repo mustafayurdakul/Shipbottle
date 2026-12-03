@@ -1,4 +1,5 @@
 using Microsoft.UI.Xaml;
+using Shipbottle.Services;
 
 namespace Shipbottle;
 
@@ -8,6 +9,10 @@ public partial class App : Application
 
     public App()
     {
+        Log.Start();
+        UnhandledException += (_, e) => Log.Error("Unhandled exception", e.Exception);
+        AppDomain.CurrentDomain.UnhandledException += (_, e) => Log.Error("Unhandled exception", e.ExceptionObject as Exception);
+        TaskScheduler.UnobservedTaskException += (_, e) => Log.Error("Unobserved task exception", e.Exception);
         InitializeComponent();
     }
 

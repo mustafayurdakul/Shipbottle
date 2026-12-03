@@ -12,6 +12,9 @@ public static partial class Autoinstall
     // Written to the serial port by the commands below; the app reads them to know how the install ended.
     public const string SuccessMarker = "SHIPBOTTLE-INSTALL-OK";
     public const string FailureMarker = "SHIPBOTTLE-INSTALL-FAILED";
+    // Stage markers for the progress display: the install has started; the final settings are running.
+    public const string InstallingMarker = "SHIPBOTTLE-STAGE-INSTALL";
+    public const string ConfiguringMarker = "SHIPBOTTLE-STAGE-CONFIGURE";
 
     public const string MetaData = "instance-id: shipbottle\n";
 
@@ -31,7 +34,10 @@ public static partial class Autoinstall
             password: "{{PasswordToken}}"
           storage:
             config: {{StorageToken}}
+          early-commands:
+            - echo {{InstallingMarker}} > /dev/ttyS0
           late-commands:
+            - echo {{ConfiguringMarker}} > /dev/ttyS0
             - |
               cat > /target/etc/default/grub.d/99-no-nvme.cfg <<'EOF'
               GRUB_CMDLINE_LINUX_DEFAULT="$GRUB_CMDLINE_LINUX_DEFAULT modprobe.blacklist=nvme"
