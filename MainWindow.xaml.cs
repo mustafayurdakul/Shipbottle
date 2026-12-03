@@ -521,9 +521,9 @@ public sealed partial class MainWindow : Window
     private void MarkStep(int index, StepState state)
     {
         var step = _steps[index];
-        if (state == StepState.Active) step.Started = DateTime.Now;
+        if (state == StepState.Active) step.Started = Log.Now;
         if (state is StepState.Done or StepState.Failed && step.Started is { } started)
-            step.Time.Text = (DateTime.Now - started).ToString(@"m\:ss");
+            step.Time.Text = (Log.Now - started).ToString(@"m\:ss");
         if (state == StepState.Pending) { step.Started = null; step.Time.Text = ""; }
 
         step.State = state;
@@ -563,7 +563,7 @@ public sealed partial class MainWindow : Window
         InstallButton.IsEnabled = false;
         FormScroll.ChangeView(null, 0, null);
 
-        _startedAt = DateTime.Now;
+        _startedAt = Log.Now;
         UpdateClock();
         _clock.Start();
         SetStage(InstallStage.Checking);
@@ -578,7 +578,7 @@ public sealed partial class MainWindow : Window
             for (int i = 0; i < _steps.Count; i++)
                 if (_steps[i].State != StepState.Done) MarkStep(i, StepState.Done);
         }
-        Log.Info($"Install ended: {(title.Length > 0 ? title : "cancelled before any change")} after {DateTime.Now - _startedAt:h\\:mm\\:ss}");
+        Log.Info($"Install ended: {(title.Length > 0 ? title : "cancelled before any change")} after {Log.Now - _startedAt:h\\:mm\\:ss}");
 
         ProgressTitle.Text = title;
         ProgressCard.Visibility = keepCard ? Visibility.Visible : Visibility.Collapsed;
@@ -590,7 +590,7 @@ public sealed partial class MainWindow : Window
         InstallButton.IsEnabled = true;
     }
 
-    private void UpdateClock() => ElapsedText.Text = $"{DateTime.Now - _startedAt:h\\:mm\\:ss} elapsed";
+    private void UpdateClock() => ElapsedText.Text = $"{Log.Now - _startedAt:h\\:mm\\:ss} elapsed";
 
     // ---------- Helpers ----------
 

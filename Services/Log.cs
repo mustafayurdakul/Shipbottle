@@ -11,6 +11,12 @@ public static partial class Log
 {
     private static readonly Lock Gate = new();
     private static StreamWriter? _writer;
+    private static readonly DateTime StartedAt = DateTime.Now;
+    private static readonly System.Diagnostics.Stopwatch Clock = System.Diagnostics.Stopwatch.StartNew();
+
+    // Start time plus elapsed time: never jumps when Windows changes its clock or time zone
+    // (one install log showed 3 hours that were really a time zone switch).
+    public static DateTime Now => StartedAt + Clock.Elapsed;
 
     public static string Folder => Path.Combine(AppContext.BaseDirectory, "logs");
     public static string? FilePath { get; private set; }
@@ -26,7 +32,7 @@ public static partial class Log
         try
         {
             Directory.CreateDirectory(Folder);
-            FilePath = Path.Combine(Folder, $"shipbottle-{DateTime.Now:yyyyMMdd-HHmmss}.log");
+            FilePath = Path.Combine(Folder, $"shipbottle-{StartedAt:yyyyMMdd-HHmmss}.log");
             _writer = new StreamWriter(FilePath, append: false, new UTF8Encoding(false)) { AutoFlush = true };
         }
         catch
@@ -58,7 +64,7 @@ public static partial class Log
     {
         lock (Gate)
         {
-            try { _writer?.WriteLine($"{DateTime.Now:HH:mm:ss.fff} {level,-5} {message}"); }
+            try { _writer?.WriteLine($"{Now:HH:mm:ss.fff} {level,-5} {message}"); }
             catch { /* Logging must never break the app. */ }
         }
     }
