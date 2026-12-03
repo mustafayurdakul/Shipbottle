@@ -46,8 +46,10 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
+        <!-- One 24 px side gutter for the title bar, the form and the footer, so their edges line up. -->
+
         <!-- Title bar: content extends into the window caption; system buttons stay on the right. -->
-        <Grid x:Name="AppTitleBar" Padding="16,0,0,0" ColumnSpacing="10">
+        <Grid x:Name="AppTitleBar" Padding="24,0,0,0" ColumnSpacing="10">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
@@ -57,7 +59,7 @@
         </Grid>
 
         <ScrollViewer x:Name="FormScroll" Grid.Row="1">
-            <StackPanel MaxWidth="640" Padding="20,4,20,20" Spacing="12">
+            <StackPanel Padding="24,8,24,24" Spacing="12">
 
                 <InfoBar x:Name="Status" IsOpen="False" IsClosable="True" />
 
@@ -175,9 +177,9 @@
         </ScrollViewer>
 
         <!-- Footer -->
-        <Border Grid.Row="2" Padding="20,12" BorderThickness="0,1,0,0"
+        <Border Grid.Row="2" Padding="24,12" BorderThickness="0,1,0,0"
                 BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" Background="{ThemeResource LayerFillColorDefaultBrush}">
-            <Grid MaxWidth="640" ColumnSpacing="8">
+            <Grid ColumnSpacing="8">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
