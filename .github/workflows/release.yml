@@ -16,6 +16,9 @@ jobs:
     runs-on: windows-latest
     env:
       TAG: v0.1.${{ github.run_number }}
+      # QEMU for Windows built by Stefan Weil; 20260811 is QEMU 11.1.0.
+      QEMU_SETUP: qemu-w64-setup-20260811.exe
+      QEMU_VERSION: 11.1.0
     steps:
       - uses: actions/checkout@v7
 
@@ -29,6 +32,30 @@ jobs:
       - name: Build
         run: dotnet publish Shipbottle.csproj -c Release -p:Platform=x64 -o out
 
+      - name: Add QEMU
+        run: |
+          $base = 'https://qemu.weilnetz.de/w64'
+          Invoke-WebRequest "$base/$env:QEMU_SETUP" -OutFile qemu-setup.exe
+          Invoke-WebRequest "$base/$($env:QEMU_SETUP -replace '\.exe$', '.sha512')" -OutFile qemu-setup.sha512
+          $expected = ((Get-Content qemu-setup.sha512 -Raw).Trim() -split '\s+')[0]
+          $actual = (Get-FileHash qemu-setup.exe -Algorithm SHA512).Hash
+          Write-Host "QEMU installer SHA-512: $actual"
+          if ($actual -ne $expected) { throw "QEMU installer checksum doesn't match $base" }
+
+          # Extract without installing; keep only the x86-64 emulator, its firmware, and shared files.
+          7z x qemu-setup.exe -oout\qemu -y | Out-Null
+          Remove-Item -Recurse -Force 'out\qemu\$PLUGINSDIR' -ErrorAction SilentlyContinue
+          Get-ChildItem out\qemu -Filter 'qemu-system-*.exe' | Where-Object Name -notlike 'qemu-system-x86_64*' | Remove-Item
+          Get-ChildItem out\qemu\share -Filter 'edk2-*' | Where-Object Name -notmatch '^edk2-(x86_64|i386)-|^edk2-licenses' | Remove-Item
+          foreach ($f in 'qemu-system-x86_64.exe', 'qemu-img.exe', 'share\edk2-x86_64-code.fd', 'share\edk2-i386-vars.fd') {
+            if (-not (Test-Path "out\qemu\$f")) { throw "Missing after extraction: $f" }
+          }
+          Set-Content out\qemu\SOURCE.txt @"
+          QEMU $env:QEMU_VERSION for Windows, built by Stefan Weil: https://qemu.weilnetz.de/w64/
+          License: GNU General Public License v2 (https://www.qemu.org/license/)
+          Source code: https://download.qemu.org/qemu-$env:QEMU_VERSION.tar.xz
+          "@
+
       - name: Package
         run: Compress-Archive -Path out\* -DestinationPath "Shipbottle-$env:TAG-win-x64.zip"
 
@@ -37,4 +64,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           # Passed through env, not inlined into the script, so a commit message can't inject commands.
           NOTES: ${{ github.event.head_commit.message }}
-        run: gh release create $env:TAG "Shipbottle-$env:TAG-win-x64.zip" --target $env:GITHUB_SHA --title $env:TAG --notes $env:NOTES
+        run: |
+          $notes = "$env:NOTES`n`nIncludes QEMU $env:QEMU_VERSION for Windows (GPL-2.0) from https://qemu.weilnetz.de/w64/. Source code: https://download.qemu.org/qemu-$env:QEMU_VERSION.tar.xz"
+          gh release create $env:TAG "Shipbottle-$env:TAG-win-x64.zip" --target $env:GITHUB_SHA --title $env:TAG --notes $notes

@@ -37,7 +37,8 @@ Versions: .NET 11, Windows App SDK 2.7.0, Windows SDK BuildTools 10.0.28000.3231
 
 Every push to `main` builds the app and publishes it on the
 [Releases](https://github.com/mustafayurdakul/Shipbottle/releases) page as `Shipbottle-vX.Y.Z-win-x64.zip`.
-Extract it anywhere and add the `qemu` folder next to `Shipbottle.exe` (see below).
+The zip already contains QEMU in a `qemu` folder next to `Shipbottle.exe`: extract it anywhere and run.
+Turn on acceleration once before the first install (see below).
 
 ## Development environment
 
@@ -59,14 +60,16 @@ and pick the **Shipbottle (Unpackaged)** launch profile.
 ## QEMU folder
 
 The app runs QEMU from a `qemu` folder next to it; QEMU is never installed into Windows.
+Releases include it (see `.github/workflows/release.yml`). For a build of your own:
 
-1. Download the latest QEMU installer from https://qemu.weilnetz.de/w64/ (qemu.org → Download → Windows links here).
+1. Download the QEMU installer from https://qemu.weilnetz.de/w64/ (qemu.org → Download → Windows links here).
 2. Open the installer with 7-Zip and extract its contents into a `qemu` folder next to `Shipbottle.exe`.
    If that doesn't work: install QEMU, copy the contents of `C:\Program Files\qemu` into that folder, then uninstall QEMU.
 3. At minimum these must exist:
 
 ```
 qemu\qemu-system-x86_64.exe
+qemu\qemu-img.exe
 qemu\*.dll
 qemu\share\edk2-x86_64-code.fd
 qemu\share\edk2-i386-vars.fd
@@ -79,3 +82,8 @@ Run in an administrator PowerShell, then restart:
 ```
 Enable-WindowsOptionalFeature -Online -FeatureName HypervisorPlatform
 ```
+
+## Third-party software
+
+Releases include QEMU 11.1.0 for Windows, built by Stefan Weil (https://qemu.weilnetz.de/w64/),
+under the GNU General Public License v2. Source code: https://download.qemu.org/qemu-11.1.0.tar.xz

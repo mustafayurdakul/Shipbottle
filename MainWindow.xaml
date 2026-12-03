@@ -132,6 +132,9 @@
                             <TextBlock x:Name="SizeText" Grid.Column="1" MinWidth="64" TextAlignment="Right" VerticalAlignment="Center" Style="{StaticResource BodyStrongTextBlockStyle}" />
                         </Grid>
                         <TextBlock x:Name="AreaSummary" Style="{StaticResource Hint}" />
+                        <TextBlock x:Name="PlanText" Style="{StaticResource Hint}" Visibility="Collapsed" />
+                        <TextBlock x:Name="PlanError" Style="{StaticResource Hint}" Visibility="Collapsed"
+                                   Foreground="{ThemeResource SystemFillColorCriticalBrush}" />
                     </StackPanel>
                 </Border>
 

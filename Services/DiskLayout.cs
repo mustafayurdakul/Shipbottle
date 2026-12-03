@@ -92,7 +92,7 @@ public static class DiskLayout
         if (!string.Equals(last.FileSystem, "NTFS", StringComparison.OrdinalIgnoreCase))
         {
             string fs = string.IsNullOrEmpty(last.FileSystem) ? "not NTFS" : last.FileSystem;
-            return (null, $"Not enough free space. Shipbottle can only make room by shrinking an NTFS partition at the end of the disk, and this one is {fs}. Back up its files, make it smaller in Disk Management, and try again.");
+            return (null, $"Not enough free space for Ubuntu. Shipbottle can make room only by shrinking an NTFS partition at the end of the disk, and this one is {fs}, which Windows can't shrink. Back up its files and format the disk as NTFS, or leave free space at the end of the disk, then try again.");
         }
 
         ulong espOffset = end - need;

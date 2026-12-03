@@ -114,7 +114,33 @@ public sealed partial class MainWindow : Window
 
     private async void RefreshDisks_Click(object sender, RoutedEventArgs e) => await LoadDisksAsync();
 
-    private void DiskCombo_SelectionChanged(object sender, SelectionChangedEventArgs e) => UpdateArea();
+    // Partitions of the selected disk, read once on selection so the plan can be shown while the
+    // size changes. Null while unknown.
+    private IReadOnlyList<PartitionInfo>? _partitions;
+    private int _partitionsRequest;
+
+    private void DiskCombo_SelectionChanged(object sender, SelectionChangedEventArgs e) => _ = ReloadPartitionsAsync();
+
+    private async Task ReloadPartitionsAsync()
+    {
+        _partitions = null;
+        UpdateArea();
+        if (SelectedDisk is not { } disk) return;
+
+        int request = ++_partitionsRequest;
+        try
+        {
+            var partitions = await Task.Run(() => DiskService.GetPartitions(disk.Number));
+            if (request != _partitionsRequest) return; // another disk was selected meanwhile
+            _partitions = partitions;
+            UpdateArea();
+        }
+        catch (Exception ex)
+        {
+            if (request == _partitionsRequest)
+                ShowStatus(InfoBarSeverity.Error, "Couldn't read the disk's partitions", ex.Message);
+        }
+    }
 
     // ---------- 3. Space ----------
 
@@ -130,8 +156,8 @@ public sealed partial class MainWindow : Window
     {
         if (!_ready) return;
 
-        // shortcut: remaining space is computed from the disk's total size; existing partitions
-        // will be read once the install step is added.
+        // shortcut: the bar and slider use the disk's total size; the plan text below reflects
+        // the real partitions. Draw them in the bar if it turns out to mislead.
         double totalGb = SelectedDisk is { } disk ? Math.Floor(disk.SizeGb) : 1000;
         SizeSlider.Maximum = Math.Max(SizeSlider.Minimum, totalGb - 1);
 
@@ -141,9 +167,40 @@ public sealed partial class MainWindow : Window
         LinuxCol.Width = new GridLength(Math.Max(linux, 0.001), GridUnitType.Star);
 
         SizeText.Text = $"{linux:0} GB";
-        AreaSummary.Text = $"EFI {EfiMb} MB · Ubuntu {linux:0} GB · {rest:0} GB stays as data space.";
+        AreaSummary.Text = $"EFI {EfiMb} MB · Ubuntu {linux:0} GB";
+        ShowPlan();
         RegenerateYaml();
     }
+
+    // Tells right away whether the selected disk can take this size, and how; Install checks again.
+    private void ShowPlan()
+    {
+        PlanText.Visibility = PlanError.Visibility = Visibility.Collapsed;
+        if (SelectedDisk is not { } disk || _partitions is not { } partitions) return;
+
+        var (plan, error) = DiskLayout.Plan(disk.PartitionStyle, disk.Size, partitions,
+            (ulong)EfiMb * DiskLayout.MiB, (ulong)LinuxGb * 1_000_000_000UL);
+        if (plan is null)
+        {
+            PlanError.Text = error;
+            PlanError.Visibility = Visibility.Visible;
+            return;
+        }
+
+        var notes = new List<string>();
+        if (plan.InitializeGpt) notes.Add("The disk is empty and gets a new GPT partition table.");
+        if (plan.Delete.Count > 0) notes.Add("The previous Shipbottle install on this disk is replaced.");
+        notes.Add(plan.Shrink is { } s
+            ? $"Partition {s.Number} ({PartitionName(s)}) shrinks from {Gb(s.Size)} to {Gb(plan.ShrinkToSize)}; its files are kept."
+            : "Fits in the free space on this disk.");
+        PlanText.Text = string.Join(" ", notes);
+        PlanText.Visibility = Visibility.Visible;
+    }
+
+    private static string Gb(ulong bytes) => $"{bytes / 1e9:0.#} GB";
+
+    private static string PartitionName(PartitionInfo p) =>
+        p.Label.Length > 0 ? $"{p.FileSystem}, \"{p.Label}\"" : p.FileSystem;
 
     // ---------- 4. User ----------
 
@@ -247,6 +304,7 @@ public sealed partial class MainWindow : Window
             _install.Dispose();
             _install = null;
             SetBusy(false);
+            _ = ReloadPartitionsAsync(); // the disk's layout has changed
         }
     }
 
@@ -265,16 +323,12 @@ public sealed partial class MainWindow : Window
     private async Task<bool> ConfirmAsync(PreparedInstall prepared)
     {
         var plan = prepared.Plan;
-        static string Gb(ulong bytes) => $"{bytes / 1e9:0.#} GB";
 
         var steps = new List<string>();
         if (plan.InitializeGpt) steps.Add("• Create a new GPT partition table (the disk has no partitions).");
         if (plan.Delete.Count > 0) steps.Add("• Delete the previous Shipbottle install on this disk.");
         if (plan.Shrink is { } s)
-        {
-            string name = s.Label.Length > 0 ? $"{s.FileSystem}, \"{s.Label}\"" : s.FileSystem;
-            steps.Add($"• Shrink partition {s.Number} ({name}) from {Gb(s.Size)} to {Gb(plan.ShrinkToSize)}. Its files are kept.");
-        }
+            steps.Add($"• Shrink partition {s.Number} ({PartitionName(s)}) from {Gb(s.Size)} to {Gb(plan.ShrinkToSize)}. Its files are kept.");
         steps.Add($"• Create a {plan.EspSize / DiskLayout.MiB} MB EFI partition and a {Gb(plan.RootSize)} Ubuntu partition.");
 
         var dialog = new ContentDialog
