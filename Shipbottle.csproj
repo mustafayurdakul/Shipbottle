@@ -27,10 +27,12 @@
     <None Remove="Tests\**" />
   </ItemGroup>
 
-  <!-- Window and title bar icon, loaded from next to the exe at run time. -->
+  <!-- Icons and the EFI variable store, loaded from next to the exe at run time. -->
   <ItemGroup>
     <Content Include="Assets\Shipbottle.ico" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Assets\Shipbottle.png" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Assets\edk2-vars.fd" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Assets\edk2-licenses.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

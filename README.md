@@ -72,7 +72,6 @@ qemu\qemu-system-x86_64.exe
 qemu\qemu-img.exe
 qemu\*.dll
 qemu\share\edk2-x86_64-code.fd
-qemu\share\edk2-i386-vars.fd
 ```
 
 ## Acceleration (once)
@@ -87,3 +86,6 @@ Enable-WindowsOptionalFeature -Online -FeatureName HypervisorPlatform
 
 Releases include QEMU 11.1.0 for Windows, built by Stefan Weil (https://qemu.weilnetz.de/w64/),
 under the GNU General Public License v2. Source code: https://download.qemu.org/qemu-11.1.0.tar.xz
+
+`Assets/edk2-vars.fd` is the empty UEFI variable store from QEMU 11.1.0 (`pc-bios/edk2-i386-vars.fd`),
+part of EDK II; see `Assets/edk2-licenses.txt`.

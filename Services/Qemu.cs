@@ -11,7 +11,9 @@ public static class Qemu
     private static string ImgExe => Path.Combine(Folder, "qemu-img.exe");
 
     private static string FirmwareCode => Path.Combine(Folder, "share", "edk2-x86_64-code.fd");
-    private static string FirmwareVars => Path.Combine(Folder, "share", "edk2-i386-vars.fd");
+    // Empty EFI variable store shipped with the app (from QEMU 11.1.0): newer QEMU builds no longer
+    // include one, and it must match the 4 MB flash layout of edk2-x86_64-code.fd.
+    private static string FirmwareVars => Path.Combine(AppContext.BaseDirectory, "Assets", "edk2-vars.fd");
 
     public static string? FindProblem()
     {
