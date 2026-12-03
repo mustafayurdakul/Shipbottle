@@ -209,6 +209,11 @@
                                 <TextBlock Style="{StaticResource Hint}"
                                            Text="Off: faster, and the install works without internet. Install the updates later from Ubuntu's Software Updater." />
                             </StackPanel>
+                            <StackPanel Spacing="2">
+                                <ToggleSwitch x:Name="DriversToggle" Header="Install drivers on first boot" IsOn="True" />
+                                <TextBlock Style="{StaticResource Hint}"
+                                           Text="Ubuntu picks the drivers for the PC it starts on, such as NVIDIA graphics. Needs internet then; they work after one restart." />
+                            </StackPanel>
                             <NumberBox x:Name="EfiBox" Header="EFI partition (MB)" Value="300" Minimum="260" Maximum="2048"
                                        SmallChange="10" LargeChange="100" SpinButtonPlacementMode="Inline"
                                        HorizontalAlignment="Left" Width="200" ValueChanged="EfiBox_ValueChanged" />
