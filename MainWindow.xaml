@@ -141,7 +141,7 @@
                                     <FontIcon Glyph="&#xE72C;" FontSize="14" />
                                 </Button>
                             </Grid>
-                            <TextBlock Style="{StaticResource Hint}" Text="Only USB-connected disks are listed. The Windows disk and internal NVMe drives never appear here." />
+                            <TextBlock Style="{StaticResource Hint}" Text="Only USB-connected disks are listed. The Windows disk and internal drives never appear here." />
                         </StackPanel>
                     </Border>
 
@@ -181,11 +181,23 @@
                         </StackPanel>
                     </Border>
 
-                    <!-- 4. User -->
+                    <!-- 4. Internal disks: one check box per internal NVMe or SATA disk, built in code. -->
                     <Border Style="{StaticResource Card}">
                         <StackPanel Spacing="10">
                             <StackPanel Orientation="Horizontal">
                                 <Border Style="{StaticResource StepNumber}"><TextBlock Text="4" Style="{StaticResource StepNumberText}" /></Border>
+                                <TextBlock Text="Hide internal disks in Ubuntu" Style="{StaticResource StepTitle}" />
+                            </StackPanel>
+                            <StackPanel x:Name="InternalPanel" />
+                            <TextBlock x:Name="InternalHint" Style="{StaticResource Hint}" Text="Searching for disks…" />
+                        </StackPanel>
+                    </Border>
+
+                    <!-- 5. User -->
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel Spacing="10">
+                            <StackPanel Orientation="Horizontal">
+                                <Border Style="{StaticResource StepNumber}"><TextBlock Text="5" Style="{StaticResource StepNumberText}" /></Border>
                                 <TextBlock Text="User" Style="{StaticResource StepTitle}" />
                             </StackPanel>
                             <Grid ColumnSpacing="12">

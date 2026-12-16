@@ -160,11 +160,19 @@ using (var json = JsonDocument.Parse(storage))
           "storage: only Shipbottle's two partitions are formatted");
 }
 
-string rendered = Autoinstall.Render(Autoinstall.Template(), "ubuntu", "$6$abc$def", storage);
+string rendered = Autoinstall.Render(Autoinstall.Template(), "ubuntu", "$6$abc$def", storage, []);
 Check(rendered.StartsWith("#cloud-config\n") && !rendered.Contains("${") && rendered.Contains("password: \"$6$abc$def\"")
       && rendered.Contains("username: ubuntu\n") && rendered.Contains("config: [{") && rendered.Contains(Autoinstall.SuccessMarker)
       && rendered.Contains(Autoinstall.InstallingMarker) && rendered.Contains(Autoinstall.ConfiguringMarker),
       "render: tokens are filled and the file is cloud-config");
+Check(rendered.Contains("show=\"  \"") && rendered.Contains("modprobe.blacklist=nvme,ahci")
+      && Autoinstall.Render(Autoinstall.Template(), "ubuntu", "x", storage, ["aa", "bb"]).Contains("show=\" aa bb \""),
+      "render: no unchecked disk keeps all hidden; unchecked disks are listed for the boot script");
+
+// Expected value from the boot script's own pipeline: tr -cd '[:alnum:]' | tr A-Z a-z | sha256sum | cut -c1-16
+Check(Autoinstall.DiskId("0025_3884_71B0_D3E5.") == "362d96407577782f" && Autoinstall.DiskId("00 25 38 84 71 B0 D3 E5") == "362d96407577782f"
+      && Autoinstall.DiskId("") == "" && Autoinstall.DiskId(" _.") == "",
+      "disk id: Windows' and Linux's formats of one EUI-64 give the same id; no serial gives none");
 Check(Autoinstall.HasStorage(rendered) && !Autoinstall.HasStorage("#cloud-config\nautoinstall:\n  version: 1\n"),
       "render: a file without a storage section is detected");
 Check(Autoinstall.IsValidUser("ubuntu") && !Autoinstall.IsValidUser("Ubuntu") && !Autoinstall.IsValidUser("a b") && !Autoinstall.IsValidUser("x\"\n"),

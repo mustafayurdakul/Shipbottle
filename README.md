@@ -6,7 +6,7 @@ Like a ship built inside a bottle: a portable Windows app that installs Ubuntu o
 completely separate from the internal disks.
 
 **Current state:** tested on real hardware with Ubuntu 26.04: installs (about 9 minutes without updates),
-reinstalls over a previous install while keeping other partitions, and boots from the USB disk with the internal NVMe disks hidden.
+reinstalls over a previous install while keeping other partitions, and boots from the USB disk with the internal NVMe and SATA disks hidden.
 Back up anything important on the USB disk before you install.
 
 ## How Install works
@@ -20,7 +20,12 @@ Back up anything important on the USB disk before you install.
    The autoinstall file is written to the EFI partition, which is labeled `CIDATA` for now.
 4. **Install (QEMU):** the disk is taken offline in Windows and attached to a hidden virtual machine as its
    only disk, next to the ISO. Ubuntu's own installer runs unattended, formats only the two new partitions,
-   adds `modprobe.blacklist=nvme`, and powers off. The disk is then brought back online.
+   adds `modprobe.blacklist=nvme,ahci`, and powers off. The disk is then brought back online.
+
+Internal NVMe and SATA disks are hidden in Ubuntu by default. Under **Hide internal disks in Ubuntu** you can
+uncheck some of them: at boot a small service (`shipbottle-disks`) turns the nvme and ahci drivers on and hides
+again every disk except those, matched by serial number. Disks of other PCs stay hidden. IDE-mode, eMMC and
+RAID-volume disks are not covered.
 
 The internal disks are never attached to the virtual machine, and its UEFI is virtual, so the PC's own
 boot entries are not touched. Nothing is written to the Windows disk.
