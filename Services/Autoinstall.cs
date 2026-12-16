@@ -70,11 +70,18 @@ public static partial class Autoinstall
               modprobe -a nvme ahci || exit 1
               # SATA: modprobe returns once the ports are probed. Each disk goes on its own, as its controller
               # may also hold disks to show. vpd_pg80 is a 4-byte header, then the serial number.
+              # Deleting is not for good: libata adds the disk again after a resume or a link reset, so a udev
+              # rule deletes whatever shows up on that port again.
+              mkdir -p /run/udev/rules.d
               for s in /sys/class/scsi_device/*/device; do
-                case "$(readlink -f "$s")" in */ata[0-9]*) ;; *) continue ;; esac
+                p=$(readlink -f "$s")
+                case "$p" in */ata[0-9]*) ;; *) continue ;; esac
                 tail -c +5 "$s/vpd_pg80" 2>/dev/null | shown && continue
+                printf 'ACTION=="add", SUBSYSTEM=="scsi", ENV{DEVTYPE}=="scsi_device", DEVPATH=="*%s*", ATTR{delete}="1"\n' \
+                  "$(echo "$p" | grep -o '/ata[0-9]*/')" >> /run/udev/rules.d/90-shipbottle.rules
                 echo 1 > "$s/delete"
               done
+              udevadm control --reload 2>/dev/null
               # NVMe controllers start in the background: wait up to 10 s until each is live and lists its disks.
               want=$(grep -lx 0x010802 /sys/bus/pci/devices/*/class | wc -l)
               i=0

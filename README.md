@@ -44,9 +44,11 @@ and the installer's full console output. Passwords and password hashes are never
 
 ```
 dotnet run --project Tests/Shipbottle.Tests.csproj
+bash Tests/disks.sh
 ```
 
 Checks password hashing against openssl's output, partition planning scenarios and the autoinstall file.
+`Tests/disks.sh` runs on Linux or WSL: it checks which internal disks the boot script hides, on a fake `/sys`.
 They run in CI before every release build.
 
 Versions: .NET 11, Windows App SDK 2.7.0, Windows SDK BuildTools 10.0.28000.3231, System.Management 11.0.0.

@@ -116,6 +116,7 @@ public sealed partial class MainWindow : Window
         {
             Log.Error("Couldn't read disks", ex);
             DiskCombo.PlaceholderText = "Couldn't read disks";
+            InternalHint.Text = "Couldn't read disks";
             ShowStatus(InfoBarSeverity.Error, "Couldn't read disks", ex.Message, withLog: true);
         }
         UpdateArea();
@@ -297,16 +298,23 @@ public sealed partial class MainWindow : Window
     // ---------- 4. Internal disks ----------
 
     // Checked (the default) hides the disk in Ubuntu. Each box's Tag is the disk's Autoinstall.DiskId.
+    // A refresh keeps the boxes the user unchecked.
     private void ShowInternalDisks(IReadOnlyList<DiskInfo> disks)
     {
+        var shown = ShownDisks;
         InternalPanel.Children.Clear();
         foreach (var d in disks)
         {
             string id = Autoinstall.DiskId(d.SerialNumber);
             Log.Info($"Internal disk {d.Number}: {d.FriendlyName}, {DiskLayout.Gb(d.Size)}, id {(id.Length > 0 ? id : "none")}");
-            var box = new CheckBox { Content = $"{d.FriendlyName} · {d.SizeGb:0} GB", IsChecked = true, Tag = id, IsEnabled = id.Length > 0 };
-            if (id.Length == 0) ToolTipService.SetToolTip(box, "Windows reports no serial number for this disk, so it stays hidden.");
-            InternalPanel.Children.Add(box);
+            // The reason goes in the label: WinUI shows no tooltip on a disabled control.
+            InternalPanel.Children.Add(new CheckBox
+            {
+                Content = $"{d.FriendlyName} · {d.SizeGb:0} GB" + (id.Length > 0 ? "" : " (no serial number, stays hidden)"),
+                IsChecked = !shown.Contains(id),
+                Tag = id,
+                IsEnabled = id.Length > 0,
+            });
         }
         InternalHint.Text = disks.Count == 0
             ? "No internal NVMe or SATA disk found."
