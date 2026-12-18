@@ -26,7 +26,8 @@ public sealed record DiskInfo(
     public bool IsEligible => BusType == BusTypeUsb && !IsBoot && !IsSystem;
 
     // Internal disks: Ubuntu hides them unless the user unchecks them (a disk in a USB enclosure reports USB).
-    // shortcut: only NVMe and SATA (ahci) disks; IDE-mode, eMMC or RAID-volume disks are neither listed nor hidden. Add their drivers when a user needs them.
+    // shortcut: only NVMe and SATA disks are listed. IDE-mode and eMMC disks may stay visible in Ubuntu; RAID-mode disks
+    // (Intel RST and similar) stay hidden but cannot be shown. Add their drivers when a user needs them.
     public bool IsInternal => BusType is BusTypeNvme or BusTypeSata;
 
     public double SizeGb => Size / 1e9;

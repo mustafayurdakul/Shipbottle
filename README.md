@@ -14,6 +14,8 @@ on an external USB disk, completely separate from the internal disks.
   <a href="#for-developers">For developers</a>
 </p>
 
+<p align="center"><img src="docs/screenshot.png" width="440" alt="Shipbottle's window: Ubuntu ISO, target USB disk, space for Ubuntu with a partition bar and size slider, and the internal disks to hide in Ubuntu"></p>
+
 > [!NOTE]
 > Tested on real hardware with Ubuntu 26.04: installs in about 9 minutes without updates, reinstalls over a
 > previous install while keeping other partitions, and boots from the USB disk with the internal NVMe and SATA disks hidden.
@@ -82,7 +84,8 @@ If you uncheck some disks under **Hide internal disks in Ubuntu**, a small servi
 both drivers on at boot and hides every other disk again. Disks are matched by serial number, so disks of other
 PCs stay hidden.
 
-IDE-mode, eMMC and RAID-volume disks are not covered.
+Not covered: disks with the BIOS in IDE mode and eMMC disks are not listed, and may stay visible in Ubuntu.
+Disks in RAID mode (Intel RST and similar) are not listed either, so they cannot be shown, but they stay hidden.
 
 ## Logs
 
