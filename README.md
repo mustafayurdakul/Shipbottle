@@ -14,7 +14,7 @@ on an external USB disk, completely separate from the internal disks.
   <a href="#for-developers">For developers</a>
 </p>
 
-<p align="center"><img src="docs/screenshot.png" width="440" alt="Shipbottle's window: Ubuntu ISO, target USB disk, space for Ubuntu with a partition bar and size slider, and the internal disks to hide in Ubuntu"></p>
+<p align="center"><img src="docs/screenshot.png" width="440" alt="Shipbottle's window: Ubuntu ISO, target USB disk, space for Ubuntu with a partition bar and size slider, and the user"></p>
 
 > [!NOTE]
 > Tested on real hardware with Ubuntu 26.04: installs in about 9 minutes without updates, reinstalls over a
@@ -27,7 +27,7 @@ on an external USB disk, completely separate from the internal disks.
 
 - **The install never touches the Windows disk.** Ubuntu's installer runs in a hidden virtual machine that sees only the USB disk and the ISO.
 - **Other partitions on the USB disk stay.** An NTFS partition at the end of the disk is shrunk, and its files are kept.
-- **Internal disks are hidden in Ubuntu.** You choose which ones Ubuntu may see.
+- **Internal disks are hidden in Ubuntu.** Ubuntu on the USB disk can't see or change the PC's own disks.
 - **Portable.** Nothing is installed into Windows. Logs are the only files it writes, in its own folder.
 
 ## Quick start
@@ -51,7 +51,6 @@ and a USB disk.
    | Ubuntu ISO | An Ubuntu Desktop ISO, 24.04 or newer. |
    | Target disk | The USB disk. The Windows disk and internal disks are never listed. |
    | Space for Ubuntu | How much of the disk Ubuntu gets. |
-   | Hide internal disks in Ubuntu | Checked disks stay hidden. Uncheck the ones Ubuntu may see. |
    | User | Username and password for Ubuntu. |
 
 4. **Install.** A dialog lists exactly what will change on the disk. Nothing happens until you confirm.
@@ -78,14 +77,9 @@ boot entries are not touched.
 
 ## Hiding internal disks
 
-Ubuntu starts with the `nvme` and `ahci` drivers off, so internal NVMe and SATA disks are hidden by default.
+Ubuntu starts with the `nvme` and `ahci` drivers off, so internal NVMe and SATA disks are always hidden.
 
-If you uncheck some disks under **Hide internal disks in Ubuntu**, a small service (`shipbottle-disks`) turns
-both drivers on at boot and hides every other disk again. Disks are matched by serial number, so disks of other
-PCs stay hidden.
-
-Not covered: disks with the BIOS in IDE mode and eMMC disks are not listed, and may stay visible in Ubuntu.
-Disks in RAID mode (Intel RST and similar) are not listed either, so they cannot be shown, but they stay hidden.
+Not covered: disks with the BIOS in IDE mode and eMMC disks may stay visible in Ubuntu.
 
 ## Logs
 
@@ -138,12 +132,10 @@ qemu\share\edk2-x86_64-code.fd
 
 ```
 dotnet run --project Tests/Shipbottle.Tests.csproj
-bash Tests/disks.sh
 ```
 
-The first checks password hashing against openssl's output, partition planning and the autoinstall file.
-The second runs on Linux or WSL: it checks which internal disks the boot script hides, on a fake `/sys`.
-Both run in CI before every release build.
+Checks password hashing against openssl's output, partition planning and the autoinstall file.
+They run in CI before every release build.
 
 ### Releases
 

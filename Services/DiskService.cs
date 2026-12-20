@@ -17,18 +17,11 @@ public sealed record DiskInfo(
     uint LogicalSectorSize,
     PartitionStyle PartitionStyle)
 {
-    // MSFT_Disk.BusType values: 7 = USB, 11 = SATA, 17 = NVMe.
+    // MSFT_Disk.BusType values: 7 = USB.
     public const ushort BusTypeUsb = 7;
-    public const ushort BusTypeSata = 11;
-    public const ushort BusTypeNvme = 17;
 
     // Only USB-connected disks that Windows neither boots from nor keeps system files on.
     public bool IsEligible => BusType == BusTypeUsb && !IsBoot && !IsSystem;
-
-    // Internal disks: Ubuntu hides them unless the user unchecks them (a disk in a USB enclosure reports USB).
-    // shortcut: only NVMe and SATA disks are listed. IDE-mode and eMMC disks may stay visible in Ubuntu; RAID-mode disks
-    // (Intel RST and similar) stay hidden but cannot be shown. Add their drivers when a user needs them.
-    public bool IsInternal => BusType is BusTypeNvme or BusTypeSata;
 
     public double SizeGb => Size / 1e9;
 
@@ -62,8 +55,6 @@ public static class DiskService
             Log.Info($"Disk {d.Number}: {d.FriendlyName}, {DiskLayout.Gb(d.Size)}, bus {d.BusType}, boot={d.IsBoot}, system={d.IsSystem}, style={d.PartitionStyle}, sector={d.LogicalSectorSize}, eligible={d.IsEligible}");
         return all.Where(d => d.IsEligible).OrderBy(d => d.Number).ToList();
     }
-
-    public static IReadOnlyList<DiskInfo> GetInternal() => GetAll().Where(d => d.IsInternal).OrderBy(d => d.Number).ToList();
 
     // Disk numbers can change after a replug. Find the disk again by UniqueId and confirm it is
     // still eligible; otherwise return null and do nothing.

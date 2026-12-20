@@ -110,13 +110,11 @@ public sealed partial class MainWindow : Window
             DiskCombo.PlaceholderText = disks.Count == 0
                 ? "No USB disk found. Connect one and refresh."
                 : "Select a USB disk";
-            ShowInternalDisks(await Task.Run(DiskService.GetInternal));
         }
         catch (Exception ex)
         {
             Log.Error("Couldn't read disks", ex);
             DiskCombo.PlaceholderText = "Couldn't read disks";
-            InternalHint.Text = "Couldn't read disks";
             ShowStatus(InfoBarSeverity.Error, "Couldn't read disks", ex.Message, withLog: true);
         }
         UpdateArea();
@@ -295,36 +293,7 @@ public sealed partial class MainWindow : Window
     private static string PartitionName(PartitionInfo p) =>
         p.Label.Length > 0 ? $"{p.FileSystem}, \"{p.Label}\"" : p.FileSystem;
 
-    // ---------- 4. Internal disks ----------
-
-    // Checked (the default) hides the disk in Ubuntu. Each box's Tag is the disk's Autoinstall.DiskId.
-    // A refresh keeps the boxes the user unchecked.
-    private void ShowInternalDisks(IReadOnlyList<DiskInfo> disks)
-    {
-        var shown = ShownDisks;
-        InternalPanel.Children.Clear();
-        foreach (var d in disks)
-        {
-            string id = Autoinstall.DiskId(d.SerialNumber);
-            Log.Info($"Internal disk {d.Number}: {d.FriendlyName}, {DiskLayout.Gb(d.Size)}, id {(id.Length > 0 ? id : "none")}");
-            // The reason goes in the label: WinUI shows no tooltip on a disabled control.
-            InternalPanel.Children.Add(new CheckBox
-            {
-                Content = $"{d.FriendlyName} · {d.SizeGb:0} GB" + (id.Length > 0 ? "" : " (no serial number, stays hidden)"),
-                IsChecked = !shown.Contains(id),
-                Tag = id,
-                IsEnabled = id.Length > 0,
-            });
-        }
-        InternalHint.Text = disks.Count == 0
-            ? "No internal NVMe or SATA disk found."
-            : "Checked disks are hidden in Ubuntu. Disks of other PCs are always hidden.";
-    }
-
-    private List<string> ShownDisks =>
-        InternalPanel.Children.OfType<CheckBox>().Where(b => b.IsChecked != true).Select(b => (string)b.Tag).ToList();
-
-    // ---------- 5. User ----------
+    // ---------- 4. User ----------
 
     private string UserName => UserBox.Text.Trim();
 
@@ -395,8 +364,7 @@ public sealed partial class MainWindow : Window
             Password: PassBox.Password,
             EspBytes: EspBytes,
             RootBytes: RootBytes,
-            DownloadUpdates: UpdatesToggle.IsOn,
-            ShownDisks: ShownDisks);
+            DownloadUpdates: UpdatesToggle.IsOn);
 
         Status.IsOpen = false;
         StartProgress();
@@ -463,8 +431,6 @@ public sealed partial class MainWindow : Window
         if (PassBox.Password.Length == 0) return "Enter a password.";
         if (!Autoinstall.HasStorage(Autoinstall.Normalize(YamlBox.Text)))
             return "The autoinstall file must keep its storage section; without it Ubuntu's installer would erase the whole USB disk. Use Reset to default.";
-        if (ShownDisks.Count > 0 && !Autoinstall.Normalize(YamlBox.Text).Contains(Autoinstall.ShowDisksToken))
-            return $"The autoinstall file must keep {Autoinstall.ShowDisksToken} to show the unchecked internal disks in Ubuntu. Use Reset to default.";
         return null;
     }
 

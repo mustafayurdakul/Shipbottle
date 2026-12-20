@@ -12,16 +12,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # The boot script that hides internal disks runs on Linux, so it is tested there.
-  boot-script:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - name: Test the boot script
-        run: bash Tests/disks.sh
-
   release:
-    needs: boot-script
     runs-on: windows-latest
     env:
       TAG: v0.1.${{ github.run_number }}
