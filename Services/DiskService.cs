@@ -8,7 +8,6 @@ namespace Shipbottle.Services;
 public sealed record DiskInfo(
     uint Number,
     string FriendlyName,
-    string SerialNumber,
     ulong Size,
     ushort BusType,
     bool IsBoot,
@@ -121,6 +120,23 @@ public static class DiskService
         return (partitions, shrinkMin);
     }
 
+    // True when the path's drive letter belongs to a partition on this disk. The disk goes offline during
+    // the install, so neither the ISO nor Shipbottle itself may live there.
+    // shortcut: drive letters only; a path through a folder mount on this disk isn't caught. Resolve mount points if users hit it.
+    public static bool IsOnDisk(string path, DiskInfo disk)
+    {
+        string root = Path.GetPathRoot(Path.GetFullPath(path)) ?? "";
+        if (root.Length < 2 || root[1] != ':') return false;
+        foreach (ManagementObject p in Query($"SELECT DriveLetter FROM MSFT_Partition WHERE DiskNumber = {disk.Number}"))
+        {
+            using (p)
+            {
+                if (char.ToUpperInvariant(Convert.ToChar(p["DriveLetter"] ?? '\0')) == char.ToUpperInvariant(root[0])) return true;
+            }
+        }
+        return false;
+    }
+
     // ---------- Changes ----------
 
     public static void InitializeGpt(DiskInfo disk)
@@ -189,13 +205,12 @@ public static class DiskService
     {
         using (var p = OpenPartition(disk, partitionNumber))
             Invoke(p, "AddAccessPath", new() { ["AssignDriveLetter"] = true });
-        char letter = RetryValue(() =>
+        return Retry(() =>
         {
             using var p = OpenPartition(disk, partitionNumber);
             char c = Convert.ToChar(p["DriveLetter"] ?? '\0');
-            return char.IsLetter(c) ? (char?)c : null;
+            return char.IsLetter(c) ? $@"{c}:\" : null;
         }, "Windows didn't assign a drive letter to the new partition.");
-        return $@"{letter}:\";
     }
 
     public static void RemoveAccessPath(DiskInfo disk, uint partitionNumber, string path)
@@ -242,7 +257,6 @@ public static class DiskService
     private static DiskInfo ToDiskInfo(ManagementBaseObject d) => new(
         Number: Convert.ToUInt32(d["Number"]),
         FriendlyName: (d["FriendlyName"] as string)?.Trim() ?? "Unknown disk",
-        SerialNumber: (d["SerialNumber"] as string)?.Trim() ?? "",
         Size: Convert.ToUInt64(d["Size"]),
         BusType: Convert.ToUInt16(d["BusType"]),
         IsBoot: d["IsBoot"] is true,
@@ -306,17 +320,7 @@ public static class DiskService
     }
 
     // Some storage changes show up a moment later; poll briefly instead of failing at once.
-    private static T Retry<T>(Func<T?> get, string error) where T : class
-    {
-        for (int i = 0; i < 20; i++)
-        {
-            if (get() is { } value) return value;
-            Thread.Sleep(500);
-        }
-        throw new InstallException(error);
-    }
-
-    private static T RetryValue<T>(Func<T?> get, string error) where T : struct
+    public static T Retry<T>(Func<T?> get, string error) where T : class
     {
         for (int i = 0; i < 20; i++)
         {

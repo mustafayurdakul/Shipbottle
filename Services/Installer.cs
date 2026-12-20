@@ -44,6 +44,10 @@ public static partial class Installer
 
         var disk = DiskService.Revalidate(request.Disk)
             ?? throw Fail("The selected disk changed or was disconnected. Refresh the list and choose it again.");
+        if (DiskService.IsOnDisk(request.IsoPath, disk))
+            throw Fail("The ISO is on the selected USB disk, which Windows lets go of during the install. Copy the ISO to another disk and select it there.");
+        if (DiskService.IsOnDisk(AppContext.BaseDirectory, disk))
+            throw Fail("Shipbottle runs from the selected USB disk, which Windows lets go of during the install. Run Shipbottle from another disk.");
         if (!Qemu.CanReadDisk(disk))
             throw Fail("QEMU can't read the selected disk. Nothing was changed.");
 

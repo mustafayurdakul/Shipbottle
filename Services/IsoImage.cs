@@ -44,7 +44,7 @@ public sealed partial class IsoImage : IDisposable
         IsoImage? iso = null;
         try
         {
-            string root = WaitForDriveLetter(image);
+            string root = DiskService.Retry(() => DriveRoot(image), "Windows mounted the ISO but didn't give it a drive letter.");
             string info = ReadText(root, @".disk\info");
             Log.Info($"ISO mounted at {root}; .disk/info: {info.Trim()}");
             var version = VersionPattern().Match(info);
@@ -83,21 +83,18 @@ public sealed partial class IsoImage : IDisposable
         return File.Exists(path) ? File.ReadAllText(path) : "";
     }
 
-    private static string WaitForDriveLetter(ManagementObject image)
+    // The mounted ISO's drive, such as "E:\"; null until Windows has assigned it.
+    private static string? DriveRoot(ManagementObject image)
     {
-        for (int i = 0; i < 20; i++)
+        foreach (ManagementObject v in image.GetRelated("MSFT_Volume"))
         {
-            foreach (ManagementObject v in image.GetRelated("MSFT_Volume"))
+            using (v)
             {
-                using (v)
-                {
-                    char c = Convert.ToChar(v["DriveLetter"] ?? '\0');
-                    if (char.IsLetter(c)) return $@"{c}:\";
-                }
+                char c = Convert.ToChar(v["DriveLetter"] ?? '\0');
+                if (char.IsLetter(c)) return $@"{c}:\";
             }
-            Thread.Sleep(500);
         }
-        throw new InstallException("Windows mounted the ISO but didn't give it a drive letter.");
+        return null;
     }
 
     private static void TryDismount(ManagementObject image)

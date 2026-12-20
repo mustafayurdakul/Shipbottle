@@ -59,8 +59,9 @@ public static class DiskLayout
         var parts = partitions.OrderBy(p => p.Offset).ToList();
 
         // A previous Shipbottle install: our labeled EFI partition plus the Linux partition right after it.
+        // The type matters too: a plain partition labeled CIDATA is often a cloud-init seed, not ours.
         var delete = new List<PartitionInfo>();
-        var own = parts.FirstOrDefault(p => OwnLabels.Contains(p.Label, StringComparer.OrdinalIgnoreCase));
+        var own = parts.FirstOrDefault(p => SameType(p.GptType, EspType) && OwnLabels.Contains(p.Label, StringComparer.OrdinalIgnoreCase));
         if (own is not null)
         {
             delete.Add(own);

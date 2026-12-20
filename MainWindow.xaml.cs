@@ -20,7 +20,6 @@ public sealed partial class MainWindow : Window
     // Events fire early while XAML loads; nothing is computed until the window is ready.
     private bool _ready;
     private bool _drawing;
-    private string _generatedYaml = "";
     private CancellationTokenSource? _install;
     private readonly DispatcherTimer _clock = new() { Interval = TimeSpan.FromSeconds(1) };
     private DateTime _startedAt;
@@ -33,6 +32,7 @@ public sealed partial class MainWindow : Window
         BuildSteps();
 
         SizeSlider.Value = DefaultLinuxGb;
+        YamlBox.Text = Autoinstall.Template();
         _ready = true;
         UpdateArea();
 
@@ -122,9 +122,9 @@ public sealed partial class MainWindow : Window
 
     private async void RefreshDisks_Click(object sender, RoutedEventArgs e) => await LoadDisksAsync();
 
-    // Partitions of the selected disk and how small its last NTFS partition can get, read once on
-    // selection so the bar can follow the slider. Null while unknown.
-    private (IReadOnlyList<PartitionInfo> Partitions, ulong ShrinkMin)? _layout;
+    // The selected disk as it is now (an install changes its partition style), its partitions, and how small
+    // its last NTFS partition can get; read once on selection so the bar can follow the slider. Null while unknown.
+    private (DiskInfo Disk, IReadOnlyList<PartitionInfo> Partitions, ulong ShrinkMin)? _layout;
     private int _layoutRequest;
     private string? _loggedPlanError;
 
@@ -140,7 +140,13 @@ public sealed partial class MainWindow : Window
         int request = ++_layoutRequest;
         try
         {
-            var layout = await Task.Run(() => DiskService.ReadLayout(disk));
+            var layout = await Task.Run(() =>
+            {
+                var current = DiskService.Revalidate(disk)
+                    ?? throw new InstallException("The disk changed or was disconnected. Refresh the list and choose it again.");
+                var (partitions, shrinkMin) = DiskService.ReadLayout(current);
+                return (current, partitions, shrinkMin);
+            });
             if (request != _layoutRequest) return; // another disk was selected meanwhile
             _layout = layout;
             UpdateArea();
@@ -179,7 +185,7 @@ public sealed partial class MainWindow : Window
             PlanError.Visibility = Visibility.Collapsed;
             PlanText.Visibility = Visibility.Visible;
 
-            if (SelectedDisk is not { } disk)
+            if (SelectedDisk is null)
             {
                 SizeText.Text = $"{LinuxGb} GB";
                 PlanText.Text = "Select a disk to see how it will be divided.";
@@ -191,6 +197,7 @@ public sealed partial class MainWindow : Window
                 PlanText.Text = "Reading the disk…";
                 return;
             }
+            var disk = layout.Disk;
 
             // The slider stops at the largest Ubuntu partition that really fits.
             ulong maxRoot = DiskLayout.MaxRootBytes(disk.PartitionStyle, disk.Size, layout.Partitions, EspBytes, layout.ShrinkMin);
@@ -223,7 +230,6 @@ public sealed partial class MainWindow : Window
         finally
         {
             _drawing = false;
-            RegenerateYaml();
         }
     }
 
@@ -305,21 +311,7 @@ public sealed partial class MainWindow : Window
 
     // ---------- Advanced ----------
 
-    // Once the user edits the file by hand, form changes no longer overwrite it.
-    private bool YamlEditedByUser => Autoinstall.Normalize(YamlBox.Text) != _generatedYaml;
-
-    private void RegenerateYaml()
-    {
-        if (!_ready || YamlEditedByUser) return;
-        _generatedYaml = Autoinstall.Template();
-        YamlBox.Text = _generatedYaml;
-    }
-
-    private void ResetYaml_Click(object sender, RoutedEventArgs e)
-    {
-        YamlBox.Text = _generatedYaml = "";
-        RegenerateYaml();
-    }
+    private void ResetYaml_Click(object sender, RoutedEventArgs e) => YamlBox.Text = Autoinstall.Template();
 
     private void OpenLogs_Click(object sender, RoutedEventArgs e) => ShowLog();
 
@@ -430,7 +422,7 @@ public sealed partial class MainWindow : Window
         if (!Autoinstall.IsValidUser(UserName)) return "Enter a valid username.";
         if (PassBox.Password.Length == 0) return "Enter a password.";
         if (!Autoinstall.HasStorage(Autoinstall.Normalize(YamlBox.Text)))
-            return "The autoinstall file must keep its storage section; without it Ubuntu's installer would erase the whole USB disk. Use Reset to default.";
+            return $"The autoinstall file must keep {Autoinstall.StorageToken} in its storage section; without it Ubuntu's installer would erase the whole USB disk. Use Reset to default.";
         return null;
     }
 

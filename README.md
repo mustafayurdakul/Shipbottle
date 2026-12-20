@@ -62,8 +62,8 @@ install (off by default: faster, and works without internet), and **Open logs fo
 ## How Install works
 
 1. **Checks, before anything changes:** the `qemu` folder is complete, Windows Hypervisor Platform is on,
-   the disk is still the USB disk you chose, QEMU can read it, the ISO is Ubuntu 24.04 or newer,
-   and there is room for the two partitions.
+   the disk is still the USB disk you chose, neither the ISO nor Shipbottle is on it, QEMU can read it,
+   the ISO is Ubuntu 24.04 or newer, and there is room for the two partitions.
 2. **Confirmation:** a dialog lists exactly what will change on the disk. Nothing happens until you confirm.
 3. **Disk preparation (Windows):** a previous Shipbottle install is removed; if needed, the NTFS partition
    at the end of the disk is shrunk (its files are kept); an EFI partition and a Linux partition are created.
@@ -134,7 +134,7 @@ qemu\share\edk2-x86_64-code.fd
 dotnet run --project Tests/Shipbottle.Tests.csproj
 ```
 
-Checks password hashing against openssl's output, partition planning and the autoinstall file.
+Checks password hashing against openssl's output, partition planning, the autoinstall file and log redaction.
 They run in CI before every release build.
 
 ### Releases

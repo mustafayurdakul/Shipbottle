@@ -61,8 +61,9 @@ public static partial class Autoinstall
     public static string Render(string template, string user, string passwordHash, string storageJson) =>
         Normalize(template).Replace(UserToken, user).Replace(PasswordToken, passwordHash).Replace(StorageToken, storageJson);
 
-    // Without a storage section Ubuntu's installer would erase the whole disk, so it must stay.
-    public static bool HasStorage(string userData) => userData.Contains("storage:", StringComparison.Ordinal);
+    // The storage config that keeps every other partition comes in through this token. Without it Ubuntu's
+    // installer would erase the whole disk, so it must stay.
+    public static bool HasStorage(string template) => template.Contains(StorageToken, StringComparison.Ordinal);
 
     // Curtin storage config: every existing partition is kept as it is (preserve: true); only
     // Shipbottle's two partitions are formatted. Inside the VM the USB disk is the only disk, /dev/vda.

@@ -88,6 +88,11 @@ Check(errPlan is { Shrink: null, Delete.Count: 2 } && errPlan.RootOffset + errPl
       && errMax == errNtfs.Offset - 16 * MiB - 300 * MiB,
       "plan: an NTFS partition that can't shrink is left alone; the old install's space is reused");
 
+// A cloud-init seed partition is labeled CIDATA too, but it isn't an EFI partition.
+var seed = oldEsp with { GptType = DiskLayout.BasicDataType, Label = "CIDATA" };
+var (seedPlan, _) = DiskLayout.Plan(PartitionStyle.Gpt, Disk, [msr, data, seed, oldRoot], 300 * MiB, 30 * GB);
+Check(seedPlan is { Delete.Count: 0 }, "plan: a CIDATA partition that isn't an EFI partition is kept");
+
 var foreignEsp = oldEsp with { Label = "SYSTEM" };
 var (foreign, foreignError) = DiskLayout.Plan(PartitionStyle.Gpt, Disk, [msr, data, foreignEsp], 300 * MiB, 350 * GB);
 Check(foreign is null && foreignError!.Contains("EFI partition"), "plan: an EFI partition Shipbottle didn't create is refused");
@@ -166,8 +171,11 @@ Check(rendered.StartsWith("#cloud-config\n") && !rendered.Contains("${") && rend
       && rendered.Contains(Autoinstall.InstallingMarker) && rendered.Contains(Autoinstall.ConfiguringMarker),
       "render: tokens are filled and the file is cloud-config");
 Check(rendered.Contains("modprobe.blacklist=nvme,ahci"), "render: internal NVMe and SATA disks are hidden in Ubuntu");
-Check(Autoinstall.HasStorage(rendered) && !Autoinstall.HasStorage("#cloud-config\nautoinstall:\n  version: 1\n"),
-      "render: a file without a storage section is detected");
+Check(Autoinstall.HasStorage(Autoinstall.Template())
+      && !Autoinstall.HasStorage("#cloud-config\nautoinstall:\n  version: 1\n  # storage:\n  #   config: []\n"),
+      "render: a file without the storage token is detected, even if 'storage:' is still in it");
+Check(Log.Redact("    password: \"$6$a$b\"\n    password: $6$a$b\n    username: u") == "    password: \"<redacted>\"\n    password: \"<redacted>\"\n    username: u",
+      "log: password hashes are removed, quoted or not");
 Check(Autoinstall.IsValidUser("ubuntu") && !Autoinstall.IsValidUser("Ubuntu") && !Autoinstall.IsValidUser("a b") && !Autoinstall.IsValidUser("x\"\n"),
       "username: only Ubuntu-valid names are accepted");
 

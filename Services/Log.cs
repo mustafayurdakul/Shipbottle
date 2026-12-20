@@ -24,7 +24,8 @@ public static partial class Log
     public static string Version =>
         typeof(Log).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "unknown";
 
-    [GeneratedRegex(@"(password:\s*)""[^""]*""")]
+    // The rest of the line, quoted or not.
+    [GeneratedRegex(@"(password:[ \t]*).+")]
     private static partial Regex PasswordLine();
 
     public static void Start()
@@ -56,9 +57,10 @@ public static partial class Log
     // Multi-line text such as the autoinstall file, with the password hash removed.
     public static void Block(string title, string text)
     {
-        string redacted = PasswordLine().Replace(text, "$1\"<redacted>\"");
-        Write("INFO", $"{title}:\n    " + redacted.Replace("\n", "\n    "));
+        Write("INFO", $"{title}:\n    " + Redact(text).Replace("\n", "\n    "));
     }
+
+    internal static string Redact(string text) => PasswordLine().Replace(text, "$1\"<redacted>\"");
 
     private static void Write(string level, string message)
     {
