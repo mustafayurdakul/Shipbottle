@@ -56,6 +56,13 @@ and a USB disk.
 4. **Install.** A dialog lists exactly what will change on the disk. Nothing happens until you confirm.
    When it is done, boot the PC from the USB disk.
 
+5. **Drivers (optional).** The installer runs in a virtual machine that can't see your graphics card, so drivers
+   such as NVIDIA's are not installed. On the first boot, connect to the internet, run this and restart:
+
+   ```
+   sudo ubuntu-drivers install
+   ```
+
 **Advanced settings** has the EFI partition size, the autoinstall file, an option to download updates during the
 install (off by default: faster, and works without internet), and **Open logs folder**.
 
