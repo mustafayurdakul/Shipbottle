@@ -311,6 +311,8 @@ public sealed partial class MainWindow : Window
 
     // ---------- Advanced ----------
 
+    private string[] Packages => PackagesBox.Text.Split([' ', ','], StringSplitOptions.RemoveEmptyEntries);
+
     private void ResetYaml_Click(object sender, RoutedEventArgs e) => YamlBox.Text = Autoinstall.Template();
 
     private void OpenLogs_Click(object sender, RoutedEventArgs e) => ShowLog();
@@ -356,7 +358,8 @@ public sealed partial class MainWindow : Window
             Password: PassBox.Password,
             EspBytes: EspBytes,
             RootBytes: RootBytes,
-            DownloadUpdates: UpdatesToggle.IsOn);
+            DownloadUpdates: UpdatesToggle.IsOn,
+            Packages: Packages);
 
         Status.IsOpen = false;
         StartProgress();
@@ -423,6 +426,10 @@ public sealed partial class MainWindow : Window
         if (PassBox.Password.Length == 0) return "Enter a password.";
         if (!Autoinstall.HasStorage(Autoinstall.Normalize(YamlBox.Text)))
             return $"The autoinstall file must keep {Autoinstall.StorageToken} in its storage section; without it Ubuntu's installer would erase the whole USB disk. Use Reset to default.";
+        if (Packages.FirstOrDefault(p => !Autoinstall.IsValidPackage(p)) is { } bad)
+            return $"\"{bad}\" isn't a package name. Package names use lowercase letters, digits, + - and ., separated by spaces.";
+        if (Packages.Length > 0 && !Autoinstall.Normalize(YamlBox.Text).Contains(Autoinstall.PackagesToken))
+            return $"The autoinstall file must keep {Autoinstall.PackagesToken} to install the additional packages. Use Reset to default.";
         return null;
     }
 

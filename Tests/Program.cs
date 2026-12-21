@@ -165,12 +165,19 @@ using (var json = JsonDocument.Parse(storage))
           "storage: only Shipbottle's two partitions are formatted");
 }
 
-string rendered = Autoinstall.Render(Autoinstall.Template(), "ubuntu", "$6$abc$def", storage);
+string rendered = Autoinstall.Render(Autoinstall.Template(), "ubuntu", "$6$abc$def", storage, []);
 Check(rendered.StartsWith("#cloud-config\n") && !rendered.Contains("${") && rendered.Contains("password: \"$6$abc$def\"")
       && rendered.Contains("username: ubuntu\n") && rendered.Contains("config: [{") && rendered.Contains(Autoinstall.SuccessMarker)
       && rendered.Contains(Autoinstall.InstallingMarker) && rendered.Contains(Autoinstall.ConfiguringMarker),
       "render: tokens are filled and the file is cloud-config");
 Check(rendered.Contains("modprobe.blacklist=nvme,ahci"), "render: internal NVMe and SATA disks are hidden in Ubuntu");
+Check(rendered.Contains("\n  packages: []\n")
+      && Autoinstall.Render(Autoinstall.Template(), "u", "x", storage, ["unzip", "g++"]).Contains("\n  packages: [\"unzip\",\"g\\u002B\\u002B\"]\n"),
+      "render: additional packages are listed for the installer");
+Check(Autoinstall.IsValidPackage("unzip") && Autoinstall.IsValidPackage("g++") && Autoinstall.IsValidPackage("libc6.1-dev")
+      && !Autoinstall.IsValidPackage("Unzip") && !Autoinstall.IsValidPackage("a") && !Autoinstall.IsValidPackage("-x")
+      && !Autoinstall.IsValidPackage("x;rm") && !Autoinstall.IsValidPackage("unzip,"),
+      "packages: only Debian package names are accepted");
 Check(Autoinstall.HasStorage(Autoinstall.Template())
       && !Autoinstall.HasStorage("#cloud-config\nautoinstall:\n  version: 1\n  # storage:\n  #   config: []\n"),
       "render: a file without the storage token is detected, even if 'storage:' is still in it");

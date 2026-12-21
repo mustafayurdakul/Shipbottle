@@ -64,7 +64,8 @@ and a USB disk.
    ```
 
 **Advanced settings** has the EFI partition size, the autoinstall file, an option to download updates during the
-install (off by default: faster, and works without internet), and **Open logs folder**.
+install (off by default: faster, and works without internet), **Additional packages** to install (such as `unzip`;
+they need internet during the install, so updates are downloaded too), and **Open logs folder**.
 
 ## How Install works
 

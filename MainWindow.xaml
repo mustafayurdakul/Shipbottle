@@ -209,6 +209,11 @@
                                 <TextBlock Style="{StaticResource Hint}"
                                            Text="Off: faster, and the install works without internet. Install the updates later from Ubuntu's Software Updater." />
                             </StackPanel>
+                            <StackPanel Spacing="2">
+                                <TextBox x:Name="PackagesBox" Header="Additional packages" PlaceholderText="unzip vim" IsSpellCheckEnabled="False" />
+                                <TextBlock Style="{StaticResource Hint}"
+                                           Text="Package names, separated by spaces. They need internet during the install, so updates are downloaded too. A name Ubuntu doesn't know stops the install." />
+                            </StackPanel>
                             <NumberBox x:Name="EfiBox" Header="EFI partition (MB)" Value="300" Minimum="260" Maximum="2048"
                                        SmallChange="10" LargeChange="100" SpinButtonPlacementMode="Inline"
                                        HorizontalAlignment="Left" Width="200" ValueChanged="EfiBox_ValueChanged" />

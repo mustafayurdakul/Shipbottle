@@ -10,6 +10,8 @@ public static partial class Autoinstall
     public const string StorageToken = "${STORAGE}";
     // The Username field, so it still applies after the file was edited by hand.
     public const string UserToken = "${USERNAME}";
+    // The Additional packages field, as a list.
+    public const string PackagesToken = "${PACKAGES}";
 
     // Written to the serial port by the commands below; the app reads them to know how the install ended.
     public const string SuccessMarker = "SHIPBOTTLE-INSTALL-OK";
@@ -26,6 +28,12 @@ public static partial class Autoinstall
 
     public static bool IsValidUser(string user) => UserPattern().IsMatch(user);
 
+    // Debian package names: lowercase letters, digits, + - and ., at least two characters.
+    [GeneratedRegex("^[a-z0-9][a-z0-9+.-]+$")]
+    private static partial Regex PackagePattern();
+
+    public static bool IsValidPackage(string name) => PackagePattern().IsMatch(name);
+
     public static string Template() => $$"""
         #cloud-config
         autoinstall:
@@ -36,6 +44,7 @@ public static partial class Autoinstall
             password: "{{PasswordToken}}"
           storage:
             config: {{StorageToken}}
+          packages: {{PackagesToken}}
           early-commands:
             - echo {{InstallingMarker}} > /dev/ttyS0
             # Installer steps to the serial port too, so Shipbottle's log shows how long each one took.
@@ -58,8 +67,9 @@ public static partial class Autoinstall
         """;
 
     // user must already pass IsValidUser: it goes into the YAML as it is.
-    public static string Render(string template, string user, string passwordHash, string storageJson) =>
-        Normalize(template).Replace(UserToken, user).Replace(PasswordToken, passwordHash).Replace(StorageToken, storageJson);
+    public static string Render(string template, string user, string passwordHash, string storageJson, IReadOnlyList<string> packages) =>
+        Normalize(template).Replace(UserToken, user).Replace(PasswordToken, passwordHash).Replace(StorageToken, storageJson)
+            .Replace(PackagesToken, JsonSerializer.Serialize(packages));
 
     // The storage config that keeps every other partition comes in through this token. Without it Ubuntu's
     // installer would erase the whole disk, so it must stay.
