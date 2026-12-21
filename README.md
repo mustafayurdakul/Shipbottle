@@ -65,7 +65,8 @@ and a USB disk.
 
 **Advanced settings** has the EFI partition size, the autoinstall file, an option to download updates during the
 install (off by default: faster, and works without internet), **Additional packages** to install (such as `unzip`;
-they need internet during the install, so updates are downloaded too), and **Open logs folder**.
+they need internet during the install, so updates are downloaded too; a name Ubuntu doesn't know stops the install),
+and **Open logs folder**.
 
 ## How Install works
 
@@ -78,7 +79,7 @@ they need internet during the install, so updates are downloaded too), and **Ope
    The autoinstall file is written to the EFI partition, which is labeled `CIDATA` for now.
 4. **Install (QEMU):** the disk is taken offline in Windows and attached to a hidden virtual machine as its
    only disk, next to the ISO. Ubuntu's own installer runs unattended, formats only the two new partitions,
-   adds `modprobe.blacklist=nvme,ahci`, and powers off. The disk is then brought back online.
+   installs any additional packages, adds `modprobe.blacklist=nvme,ahci`, and powers off. The disk is then brought back online.
 
 The internal disks are never attached to the virtual machine, and its UEFI is virtual, so the PC's own
 boot entries are not touched.
@@ -88,6 +89,10 @@ boot entries are not touched.
 Ubuntu starts with the `nvme` and `ahci` drivers off, so internal NVMe and SATA disks are always hidden.
 
 Not covered: disks with the BIOS in IDE mode and eMMC disks may stay visible in Ubuntu.
+
+> [!WARNING]
+> This setting is added at the very end of the install. If the install fails, for example because an additional
+> package isn't found, don't boot from the USB disk: that Ubuntu may see the internal disks. Run Install again.
 
 ## Logs
 
